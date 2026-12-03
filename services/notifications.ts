@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { requireOptionalNativeModule } from 'expo-modules-core';
 import { AgronomicDecisionDTO } from './api-client';
 import { ScanNeedEvaluation } from './stage-guard';
 import { logger } from './logger';
@@ -14,9 +15,9 @@ let cachedNotificationsModule: NotificationsModule | null | undefined;
 let handlerConfigured = false;
 
 /**
- * Safely load expo-notifications at runtime so older development builds
- * compiled before expo-notifications was added never crash with
- * "Cannot find native module 'ExpoPushTokenManager'".
+ * Safely load expo-notifications at runtime ONLY if the native ExpoPushTokenManager
+ * module is actually compiled into the current Android/iOS binary.
+ * Prevents "Cannot find native module 'ExpoPushTokenManager'" in older dev builds.
  */
 function getNotificationsModule(): NotificationsModule | null {
   if (Platform.OS === 'web') return null;
@@ -24,16 +25,21 @@ function getNotificationsModule(): NotificationsModule | null {
     return cachedNotificationsModule;
   }
   try {
+    const pushTokenMgr = requireOptionalNativeModule('ExpoPushTokenManager');
+    if (!pushTokenMgr) {
+      cachedNotificationsModule = null;
+      logger.debug(
+        '[NextGenYield:Notifications] Native ExpoPushTokenManager not in this dev build; skipping OS notifications.'
+      );
+      return null;
+    }
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const mod = require('expo-notifications') as NotificationsModule;
     cachedNotificationsModule = mod;
     return mod;
   } catch (err) {
     cachedNotificationsModule = null;
-    logger.warn(
-      '[NextGenYield:Notifications] Native module unavailable in this dev build; skipping OS notifications until dev client is rebuilt:',
-      err
-    );
+    logger.debug('[NextGenYield:Notifications] Skipping OS notifications:', err);
     return null;
   }
 }
