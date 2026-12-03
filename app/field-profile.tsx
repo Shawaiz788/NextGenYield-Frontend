@@ -51,6 +51,18 @@ export default function FieldProfileScreen() {
   const isCycleActive = Boolean((activeCycle && activeCycle.is_active) || selectedField?.cycleStatus === 'active');
   const currentStage = STAGE_CONFIG[selectedField?.currentStageIndex || 0] || STAGE_CONFIG[0];
 
+  const currentDas = React.useMemo(() => {
+    const raw = activeCycle?.sowing_date || selectedField?.sowingDate;
+    if (raw && /^\d{4}-\d{2}-\d{2}/.test(raw.trim())) {
+      const [y, m, d] = raw.trim().slice(0, 10).split('-').map(Number);
+      const sow = new Date(y, m - 1, d);
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      return Math.max(1, Math.min(140, Math.round((today.getTime() - sow.getTime()) / 86400000) + 1));
+    }
+    return selectedField?.daysAfterSowing ?? 1;
+  }, [activeCycle?.sowing_date, selectedField?.sowingDate, selectedField?.daysAfterSowing]);
+
   const stageNames: Record<number, string> = {
     0: t.stage0Name,
     1: t.stage1Name,
@@ -278,10 +290,10 @@ export default function FieldProfileScreen() {
                             {!isCycleActive
                               ? (language === 'ur' ? 'منتظر' : 'Pending')
                               : isCurrent
-                              ? t.activeNow
-                              : isPassed
-                              ? t.completed
-                              : t.upcoming}
+                                ? t.activeNow
+                                : isPassed
+                                  ? t.completed
+                                  : t.upcoming}
                           </Text>
                         </View>
                       </View>
@@ -332,41 +344,71 @@ export default function FieldProfileScreen() {
                 activeCycle.fertilizer_schedules.map((entry, idx) => {
                   const fertId = entry.fertilizer_id ?? entry.schedule_id ?? `fert-${idx}`;
                   const isRowPending = applyFertilizerMutation.isPending && applyFertilizerMutation.variables === fertId;
+                  const isUpcoming = !entry.is_applied && currentDas < entry.target_das;
                   return (
-                  <View key={String(fertId)} style={[styles.ledgerRow, entry.is_applied && styles.ledgerRowApplied]}>
-                    <View style={styles.ledgerHeader}>
-                      <Text style={[styles.ledgerStage, { fontSize: 13.5 * fontMultiplier }]}>
-                        {entry.stage_name || (language === 'ur' ? `قسط ${entry.split_number ?? idx + 1}` : `Split ${entry.split_number ?? idx + 1}`)}
-                      </Text>
-                      <TouchableOpacity
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        onPress={() => applyFertilizerMutation.mutate(fertId)}
-                        disabled={entry.is_applied || applyFertilizerMutation.isPending}
-                        style={[styles.appliedPill, entry.is_applied ? styles.appliedPillDone : styles.appliedPillScheduled]}
-                        activeOpacity={0.8}>
-                        {isRowPending ? (
-                          <ActivityIndicator size="small" color="#B45309" style={{ marginRight: 5 }} />
-                        ) : (
-                          <Ionicons
-                            name={entry.is_applied ? 'checkmark-circle' : 'ellipse-outline'}
-                            size={14}
-                            color={entry.is_applied ? Colors.light.primaryDark : '#B45309'}
-                            style={{ marginRight: 4 }}
-                          />
-                        )}
-                        <Text style={[styles.appliedPillText, entry.is_applied ? styles.appliedPillTextDone : styles.appliedPillTextScheduled]}>
-                          {isRowPending
-                            ? (language === 'ur' ? 'محفوظ ہو رہا ہے...' : 'Saving...')
-                            : entry.is_applied
-                              ? t.applied
-                              : (language === 'ur' ? 'مکمل کریں' : 'Mark Applied')}
+                    <View key={String(fertId)} style={[styles.ledgerRow, entry.is_applied && styles.ledgerRowApplied]}>
+                      <View style={styles.ledgerHeader}>
+                        <Text style={[styles.ledgerStage, { fontSize: 13.5 * fontMultiplier }]}>
+                          {entry.stage_name || (language === 'ur' ? `قسط ${entry.split_number ?? idx + 1}` : `Split ${entry.split_number ?? idx + 1}`)}
                         </Text>
-                      </TouchableOpacity>
+                        <TouchableOpacity
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          onPress={() => applyFertilizerMutation.mutate(fertId)}
+                          disabled={entry.is_applied || isUpcoming || applyFertilizerMutation.isPending}
+                          style={[
+                            styles.appliedPill,
+                            entry.is_applied
+                              ? styles.appliedPillDone
+                              : isUpcoming
+                                ? styles.appliedPillLocked
+                                : styles.appliedPillScheduled,
+                          ]}
+                          activeOpacity={0.8}>
+                          {isRowPending ? (
+                            <ActivityIndicator size="small" color="#B45309" style={{ marginRight: 5 }} />
+                          ) : (
+                            <Ionicons
+                              name={
+                                entry.is_applied
+                                  ? 'checkmark-circle'
+                                  : isUpcoming
+                                    ? 'lock-closed-outline'
+                                    : 'ellipse-outline'
+                              }
+                              size={14}
+                              color={
+                                entry.is_applied
+                                  ? Colors.light.primaryDark
+                                  : isUpcoming
+                                    ? '#94A3B8'
+                                    : '#B45309'
+                              }
+                              style={{ marginRight: 4 }}
+                            />
+                          )}
+                          <Text
+                            style={[
+                              styles.appliedPillText,
+                              entry.is_applied
+                                ? styles.appliedPillTextDone
+                                : isUpcoming
+                                  ? styles.appliedPillTextLocked
+                                  : styles.appliedPillTextScheduled,
+                            ]}>
+                            {isRowPending
+                              ? (language === 'ur' ? 'محفوظ ہو رہا ہے...' : 'Saving...')
+                              : entry.is_applied
+                                ? t.applied
+                                : isUpcoming
+                                  ? (language === 'ur' ? `دن ${entry.target_das} کو` : `Due Day ${entry.target_das}`)
+                                  : (language === 'ur' ? 'مکمل کریں' : 'Mark Applied')}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                      <Text style={[styles.ledgerType, { fontSize: 13 * fontMultiplier }]}>{entry.nutrient_type}</Text>
+                      <Text style={styles.ledgerDose}>Dose: {entry.dose_per_acre}</Text>
+                      <Text style={styles.ledgerDate}>📅 Target DAS: Day {entry.target_das}</Text>
                     </View>
-                    <Text style={[styles.ledgerType, { fontSize: 13 * fontMultiplier }]}>{entry.nutrient_type}</Text>
-                    <Text style={styles.ledgerDose}>Dose: {entry.dose_per_acre}</Text>
-                    <Text style={styles.ledgerDate}>📅 Target DAS: Day {entry.target_das}</Text>
-                  </View>
                   );
                 })
               ) : (
@@ -433,41 +475,70 @@ export default function FieldProfileScreen() {
                     .filter(Boolean)
                     .join(' · ');
                   return (
-                  <View key={String(irrigId)} style={[styles.ledgerRow, irrig.is_completed && styles.ledgerRowApplied]}>
-                    <Text style={[styles.ledgerStage, { fontSize: 13.5 * fontMultiplier, lineHeight: 19 * fontMultiplier }]}>
-                      {irrig.event_name}
-                    </Text>
-                    {metaLine ? (
-                      <Text style={[styles.ledgerType, { fontSize: 12.5 * fontMultiplier }]}>{metaLine}</Text>
-                    ) : null}
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, gap: 8 }}>
-                      <Text style={[styles.ledgerDate, { flex: 1 }]}>📅 Target DAS: Day {irrig.target_das}</Text>
-                      <TouchableOpacity
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        onPress={() => completeIrrigationMutation.mutate(irrigId)}
-                        disabled={irrig.is_completed || completeIrrigationMutation.isPending}
-                        style={[styles.appliedPill, irrig.is_completed ? styles.appliedPillDone : styles.appliedPillScheduled]}
-                        activeOpacity={0.8}>
-                        {completeIrrigationMutation.isPending && completeIrrigationMutation.variables === irrigId ? (
-                          <ActivityIndicator size="small" color="#B45309" style={{ marginRight: 5 }} />
-                        ) : (
-                          <Ionicons
-                            name={irrig.is_completed ? 'checkmark-circle' : 'ellipse-outline'}
-                            size={14}
-                            color={irrig.is_completed ? Colors.light.primaryDark : '#B45309'}
-                            style={{ marginRight: 4 }}
-                          />
-                        )}
-                        <Text style={[styles.appliedPillText, irrig.is_completed ? styles.appliedPillTextDone : styles.appliedPillTextScheduled]}>
-                          {completeIrrigationMutation.isPending && completeIrrigationMutation.variables === irrigId
-                            ? (language === 'ur' ? 'محفوظ ہو رہا ہے...' : 'Saving...')
-                            : irrig.is_completed
-                              ? t.completed
-                              : (language === 'ur' ? 'مکمل کریں' : 'Mark Done')}
-                        </Text>
-                      </TouchableOpacity>
+                    <View key={String(irrigId)} style={[styles.ledgerRow, irrig.is_completed && styles.ledgerRowApplied]}>
+                      <Text style={[styles.ledgerStage, { fontSize: 13.5 * fontMultiplier, lineHeight: 19 * fontMultiplier }]}>
+                        {irrig.event_name}
+                      </Text>
+                      {metaLine ? (
+                        <Text style={[styles.ledgerType, { fontSize: 12.5 * fontMultiplier }]}>{metaLine}</Text>
+                      ) : null}
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, gap: 8 }}>
+                        <Text style={[styles.ledgerDate, { flex: 1 }]}>📅 Target DAS: Day {irrig.target_das}</Text>
+                        <TouchableOpacity
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          onPress={() => completeIrrigationMutation.mutate(irrigId)}
+                          disabled={irrig.is_completed || currentDas < irrig.target_das || completeIrrigationMutation.isPending}
+                          style={[
+                            styles.appliedPill,
+                            irrig.is_completed
+                              ? styles.appliedPillDone
+                              : currentDas < irrig.target_das
+                                ? styles.appliedPillLocked
+                                : styles.appliedPillScheduled,
+                          ]}
+                          activeOpacity={0.8}>
+                          {completeIrrigationMutation.isPending && completeIrrigationMutation.variables === irrigId ? (
+                            <ActivityIndicator size="small" color="#B45309" style={{ marginRight: 5 }} />
+                          ) : (
+                            <Ionicons
+                              name={
+                                irrig.is_completed
+                                  ? 'checkmark-circle'
+                                  : currentDas < irrig.target_das
+                                    ? 'lock-closed-outline'
+                                    : 'ellipse-outline'
+                              }
+                              size={14}
+                              color={
+                                irrig.is_completed
+                                  ? Colors.light.primaryDark
+                                  : currentDas < irrig.target_das
+                                    ? '#94A3B8'
+                                    : '#B45309'
+                              }
+                              style={{ marginRight: 4 }}
+                            />
+                          )}
+                          <Text
+                            style={[
+                              styles.appliedPillText,
+                              irrig.is_completed
+                                ? styles.appliedPillTextDone
+                                : currentDas < irrig.target_das
+                                  ? styles.appliedPillTextLocked
+                                  : styles.appliedPillTextScheduled,
+                            ]}>
+                            {completeIrrigationMutation.isPending && completeIrrigationMutation.variables === irrigId
+                              ? (language === 'ur' ? 'محفوظ ہو رہا ہے...' : 'Saving...')
+                              : irrig.is_completed
+                                ? t.completed
+                                : currentDas < irrig.target_das
+                                  ? (language === 'ur' ? `دن ${irrig.target_das} کو` : `Due Day ${irrig.target_das}`)
+                                  : (language === 'ur' ? 'مکمل کریں' : 'Mark Done')}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
                     </View>
-                  </View>
                   );
                 })
               ) : (
@@ -857,6 +928,14 @@ const styles = StyleSheet.create({
   },
   appliedPillScheduled: {
     backgroundColor: '#FEF3C7',
+  },
+  appliedPillLocked: {
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  appliedPillTextLocked: {
+    color: '#94A3B8',
   },
   appliedPillText: {
     fontFamily: FontFamily.bold,
