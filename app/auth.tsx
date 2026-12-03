@@ -681,8 +681,8 @@ export default function AuthScreen() {
                   placeholder={isUrdu ? '4 سے 6 ہندسوں کا پن' : 'Enter 4–6 digit PIN'}
                   placeholderTextColor="#94A3B8"
                   secureTextEntry={!showPin}
-                  keyboardType="number-pad"
-                  inputMode="numeric"
+                  keyboardType="numeric"
+                  autoComplete="off"
                   maxLength={6}
                   style={styles.textInput}
                   editable={submitStatus !== 'sending'}
