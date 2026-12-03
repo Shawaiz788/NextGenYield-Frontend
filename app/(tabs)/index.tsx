@@ -21,6 +21,8 @@ import { useFieldsQuery } from '@/hooks/use-fields';
 import { useActiveCropCycleQuery } from '@/hooks/use-crop-cycles';
 import { useAdvisoryRulesQuery, useFieldDecisionQuery } from '@/hooks/use-advisory';
 import { formatCachedStaleLabel } from '@/services/decision-cache';
+import { evaluateScanNeed } from '@/services/stage-guard';
+import { syncFieldNotifications } from '@/services/notifications';
 import { useObservationsQuery } from '@/hooks/use-observations';
 import { useUserLocation } from '@/hooks/use-user-location';
 import { useFieldWeatherQuery } from '@/hooks/use-field-weather';
@@ -211,6 +213,9 @@ export default function DashboardScreen() {
   }, [activeCycle?.sowing_date, selectedField?.sowingDate, selectedField?.daysAfterSowing]);
 
   const activeStageIndex = React.useMemo(() => {
+    if (liveDecision && typeof liveDecision.effective_stage_index === 'number') {
+      return Math.max(0, Math.min(5, liveDecision.effective_stage_index));
+    }
     if (timelineObservations.length > 0) {
       return timelineObservations[0].stageIndex;
     }
@@ -226,7 +231,39 @@ export default function DashboardScreen() {
       return 5;
     }
     return selectedField?.currentStageIndex || 0;
-  }, [timelineObservations, selectedField?.currentStageIndex, isCycleActive, computedDas.das]);
+  }, [liveDecision, timelineObservations, selectedField?.currentStageIndex, isCycleActive, computedDas.das]);
+
+  const scanNeed = React.useMemo(
+    () =>
+      evaluateScanNeed({
+        isCycleActive,
+        das: computedDas.das,
+        liveDecision,
+        lastObservationCreatedAt: cycleObservations?.[0]?.created_at ?? null,
+      }),
+    [isCycleActive, computedDas.das, liveDecision, cycleObservations]
+  );
+
+  // Automatically dispatch deduplicated local notifications for scan reminders & urgent field alerts
+  React.useEffect(() => {
+    if (!isCycleActive || !selectedField?.id || selectedField.id.startsWith('field_0')) {
+      return;
+    }
+    syncFieldNotifications({
+      fieldId: selectedField.id,
+      fieldName: selectedField.displayName || 'Wheat Field',
+      isUrdu: language === 'ur',
+      scanNeed,
+      decision: liveDecision,
+    });
+  }, [
+    isCycleActive,
+    selectedField?.id,
+    selectedField?.displayName,
+    language,
+    scanNeed,
+    liveDecision,
+  ]);
 
   const currentStage = STAGE_CONFIG[activeStageIndex];
   const displayedStageIndex = inspectedStageIndex !== null ? inspectedStageIndex : activeStageIndex;
@@ -571,6 +608,64 @@ export default function DashboardScreen() {
                   </View>
                 </View>
               </View>
+
+              {/* Stage Verification Indicator (AI Vision Verified vs. Calendar/Weather Estimate) */}
+              <View
+                style={[
+                  styles.stageSourcePill,
+                  scanNeed.isUsingEstimate ? styles.stageSourcePillEstimate : styles.stageSourcePillVerified,
+                ]}>
+                <Ionicons
+                  name={scanNeed.isUsingEstimate ? 'information-circle-outline' : 'checkmark-circle'}
+                  size={15}
+                  color={scanNeed.isUsingEstimate ? '#B45309' : '#15803D'}
+                />
+                <Text
+                  style={[
+                    styles.stageSourceText,
+                    scanNeed.isUsingEstimate ? { color: '#92400E' } : { color: '#166534' },
+                  ]}>
+                  {scanNeed.isUsingEstimate
+                    ? language === 'ur'
+                      ? 'اندازاً مرحلہ — حالیہ فصل کی تصویر موجود نہیں'
+                      : 'Estimated Stage — No recent crop photo submitted'
+                    : language === 'ur'
+                      ? 'فصل کی تصویر سے تصدیق شدہ (AI ماڈل)'
+                      : scanNeed.lastScanAgeDays === 0
+                        ? 'Verified by Crop Photo · Today'
+                        : scanNeed.lastScanAgeDays !== null
+                          ? `Verified by Crop Photo · ${scanNeed.lastScanAgeDays}d ago`
+                          : 'Verified by Crop Photo'}
+                </Text>
+              </View>
+
+              {/* Proactive Scan Prompt Banner when the app determines a fresh crop check is needed */}
+              {scanNeed.scanNeeded && (
+                <View style={styles.scanPromptCard}>
+                  <View style={styles.scanPromptLeft}>
+                    <View style={styles.scanPromptIconBox}>
+                      <Ionicons name="camera-outline" size={18} color="#B45309" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.scanPromptTitle}>
+                        {language === 'ur' ? 'فصل کا مرحلہ چیک کریں' : 'Crop Photo Recommended'}
+                      </Text>
+                      <Text style={styles.scanPromptBody}>
+                        {language === 'ur' ? scanNeed.reasonUr : scanNeed.reasonEn}
+                      </Text>
+                    </View>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => router.push('/scan')}
+                    style={styles.scanPromptBtn}
+                    activeOpacity={0.85}>
+                    <Ionicons name="camera" size={15} color="#FFFFFF" />
+                    <Text style={styles.scanPromptBtnText}>
+                      {language === 'ur' ? 'ابھی اسکین کریں' : 'Scan Crop Now'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
 
               {/* Stage Description */}
               <Text style={[styles.stageSummaryText, { fontSize: 13.5 * fontMultiplier, lineHeight: 20 * fontMultiplier }]}>
@@ -2268,5 +2363,77 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.regular,
     fontSize: 10.5,
     color: '#64748B',
+  },
+  stageSourcePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    marginBottom: 10,
+  },
+  stageSourcePillEstimate: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FDE68A',
+  },
+  stageSourcePillVerified: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#BBF7D0',
+  },
+  stageSourceText: {
+    flex: 1,
+    fontFamily: FontFamily.semiBold,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  scanPromptCard: {
+    backgroundColor: '#FFFBEB',
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    padding: 12,
+    gap: 10,
+    marginBottom: 12,
+  },
+  scanPromptLeft: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  scanPromptIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#FEF3C7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scanPromptTitle: {
+    fontFamily: FontFamily.bold,
+    fontSize: 13.5,
+    color: '#92400E',
+  },
+  scanPromptBody: {
+    fontFamily: FontFamily.regular,
+    fontSize: 12,
+    lineHeight: 17,
+    color: '#78350F',
+    marginTop: 2,
+  },
+  scanPromptBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#16A34A',
+    paddingVertical: 10,
+    borderRadius: Radius.sm,
+  },
+  scanPromptBtnText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 13,
+    color: '#FFFFFF',
   },
 });

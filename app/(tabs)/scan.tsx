@@ -30,8 +30,9 @@ import {
   getConfidenceBadgeColor,
 } from '@/hooks/use-growth-stage';
 import { GrowthStagePrediction } from '@/services/growth-stage-api';
-import { useUploadObservationMutation } from '@/hooks/use-observations';
+import { useUploadObservationMutation, useObservationsQuery } from '@/hooks/use-observations';
 import { useActiveCropCycleQuery } from '@/hooks/use-crop-cycles';
+import { validateVisionPrediction } from '@/services/stage-guard';
 import { logger } from '@/services/logger';
 import {
   useLaplacianBlurChecker,
@@ -142,7 +143,39 @@ export default function CameraScanScreen() {
   const [saveSuccessToast, setSaveSuccessToast] = useState(false);
   const uploadObsMutation = useUploadObservationMutation();
   const { data: activeCycle } = useActiveCropCycleQuery(selectedField?.id);
+  const { data: cycleObservations } = useObservationsQuery(activeCycle?.cycle_id);
   const [isUploading, setIsUploading] = useState(false);
+
+  // Compute local-calendar DAS & highest prior verified stage to guard against wrong model predictions
+  const currentFieldDas = React.useMemo(() => {
+    const raw = activeCycle?.sowing_date || selectedField?.sowingDate;
+    if (raw && /^\d{4}-\d{2}-\d{2}/.test(raw.trim())) {
+      const [y, m, d] = raw.trim().slice(0, 10).split('-').map(Number);
+      const sow = new Date(y, m - 1, d);
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      return Math.max(1, Math.min(140, Math.round((today.getTime() - sow.getTime()) / 86400000) + 1));
+    }
+    return selectedField?.daysAfterSowing ?? null;
+  }, [activeCycle?.sowing_date, selectedField?.sowingDate, selectedField?.daysAfterSowing]);
+
+  const lastVerifiedStage = React.useMemo(() => {
+    if (cycleObservations && cycleObservations.length > 0) {
+      return Math.max(...cycleObservations.map((o) => Number(o.stage_index)));
+    }
+    return null;
+  }, [cycleObservations]);
+
+  const predictionValidation = React.useMemo(() => {
+    if (!prediction) return null;
+    return validateVisionPrediction({
+      predictedStageIndex: prediction.stage_index,
+      confidence: prediction.confidence,
+      das: currentFieldDas,
+      lastVerifiedStage,
+      isCycleActive: Boolean(activeCycle?.cycle_id || selectedField?.cycleStatus === 'active'),
+    });
+  }, [prediction, currentFieldDas, lastVerifiedStage, activeCycle?.cycle_id, selectedField?.cycleStatus]);
 
 
   const isCameraAudioActive = playingAudioId === 'camera_guidance';
@@ -246,6 +279,9 @@ export default function CameraScanScreen() {
   // ─── Save Observation to Selected Field ──────────────────────────────────
   const handleSaveObservation = async () => {
     if (!prediction || !capturedImageUri) return;
+    if (predictionValidation && !predictionValidation.isValid) {
+      return;
+    }
 
     const measuredSharpness = blurResult?.sharpnessScore ?? 95;
     const measuredVariance = blurResult?.laplacianVariance ?? 95.0;
@@ -729,6 +765,50 @@ export default function CameraScanScreen() {
                   </View>
                 )}
 
+                {/* Wrong / Mismatched Prediction Guard: Block Applying & Require Retake */}
+                {predictionValidation && !predictionValidation.isValid ? (
+                  <View style={styles.rejectedCard}>
+                    <View style={styles.rejectedIconCircle}>
+                      <Ionicons name="alert-circle" size={32} color="#DC2626" />
+                    </View>
+                    <Text style={styles.rejectedTitle}>
+                      {isUrdu ? predictionValidation.titleUr : predictionValidation.titleEn}
+                    </Text>
+                    <Text style={styles.rejectedBody}>
+                      {isUrdu ? predictionValidation.messageUr : predictionValidation.messageEn}
+                    </Text>
+
+                    <View style={styles.rejectedTipsBox}>
+                      <Text style={styles.rejectedTipsHeader}>
+                        {isUrdu ? 'درست تصویر کے لیے نکات' : 'Tips for an accurate scan'}
+                      </Text>
+                      <Text style={styles.rejectedTipLine}>
+                        • {isUrdu ? 'فصل کے اوپر تقریباً 1 میٹر فاصلے سے 45°–60° زاویے پر تصویر لیں' : 'Hold camera ~1m above wheat canopy at a 45°–60° downward angle'}
+                      </Text>
+                      <Text style={styles.rejectedTipLine}>
+                        • {isUrdu ? 'صرف گندم کے پودوں کو فریم میں رکھیں، مٹی یا غیر متعلقہ چیزوں سے بچیں' : 'Fill the frame with wheat plants — avoid bare soil, hands, or sky'}
+                      </Text>
+                      <Text style={styles.rejectedTipLine}>
+                        • {isUrdu ? 'واضح دن کی روشنی میں ہاتھ ساکن رکھ کر تصویر لیں' : 'Capture in clear daylight while holding the phone steady'}
+                      </Text>
+                    </View>
+
+                    <TouchableOpacity
+                      onPress={() => {
+                        stopAudio();
+                        setPrediction(null);
+                        setShowResultSheet(false);
+                      }}
+                      style={styles.rejectedRetakeBtn}
+                      activeOpacity={0.85}>
+                      <Ionicons name="camera-outline" size={18} color="#FFFFFF" />
+                      <Text style={styles.rejectedRetakeBtnText}>
+                        {isUrdu ? 'دوبارہ تصویر لیں' : 'Retake Photo'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                <>
                 {/* Detected Stage Banner (Peak-End Celebratory Vision Card) */}
                 <View style={[styles.stageBannerCard, { borderColor: activeStageConfig.color, backgroundColor: activeStageConfig.lightBg + '55' }]}>
                   <View style={styles.stageBannerTop}>
@@ -896,6 +976,8 @@ export default function CameraScanScreen() {
                     <Text style={styles.retakeBtnText}>{t.retakePhoto}</Text>
                   </TouchableOpacity>
                 </View>
+                </>
+                )}
               </ScrollView>
             ) : null}
           </View>
@@ -2008,5 +2090,74 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.medium,
     color: '#64748B',
     fontSize: 12.5,
+  },
+  rejectedCard: {
+    backgroundColor: '#FEF2F2',
+    borderRadius: Radius.lg,
+    borderWidth: 1.5,
+    borderColor: '#FECACA',
+    padding: 18,
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 16,
+  },
+  rejectedIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#FEE2E2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rejectedTitle: {
+    fontFamily: FontFamily.bold,
+    fontSize: 17,
+    color: '#991B1B',
+    textAlign: 'center',
+  },
+  rejectedBody: {
+    fontFamily: FontFamily.regular,
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: '#7F1D1D',
+    textAlign: 'center',
+  },
+  rejectedTipsBox: {
+    width: '100%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: Radius.md,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    gap: 6,
+    marginTop: 4,
+  },
+  rejectedTipsHeader: {
+    fontFamily: FontFamily.bold,
+    fontSize: 12.5,
+    color: '#0F172A',
+    marginBottom: 2,
+  },
+  rejectedTipLine: {
+    fontFamily: FontFamily.regular,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: '#475569',
+  },
+  rejectedRetakeBtn: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#DC2626',
+    minHeight: 48,
+    borderRadius: Radius.md,
+    marginTop: 6,
+  },
+  rejectedRetakeBtnText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 15,
+    color: '#FFFFFF',
   },
 });

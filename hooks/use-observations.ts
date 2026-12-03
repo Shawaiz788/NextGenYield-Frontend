@@ -40,6 +40,8 @@ export function useUploadObservationMutation() {
     onSuccess: (savedObs) => {
       logger.info('Observation uploaded successfully:', savedObs.observation_id);
       queryClient.invalidateQueries({ queryKey: OBSERVATION_QUERY_KEYS.byCycle(savedObs.cycle_id) });
+      queryClient.invalidateQueries({ queryKey: ['fieldDecision'] });
+      queryClient.invalidateQueries({ queryKey: ['fields'] });
     },
     onError: (err) => {
       logger.warn('Failed to upload observation:', err.message);
