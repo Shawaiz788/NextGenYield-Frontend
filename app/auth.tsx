@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   StyleSheet,
   View,
@@ -66,15 +66,21 @@ export default function AuthScreen() {
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [showPin, setShowPin] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const scrollViewRef = useRef<ScrollView>(null);
 
   React.useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     const subShow = Keyboard.addListener(showEvent, (e) => {
-      setKeyboardHeight(e.endCoordinates?.height || 0);
+      const kh = e.endCoordinates?.height || 0;
+      setKeyboardHeight(kh);
+      setTimeout(() => {
+        scrollViewRef.current?.scrollTo({ y: 180, animated: true });
+      }, 80);
     });
     const subHide = Keyboard.addListener(hideEvent, () => {
       setKeyboardHeight(0);
+      scrollViewRef.current?.scrollTo({ y: 0, animated: true });
     });
     return () => {
       subShow.remove();
@@ -370,9 +376,10 @@ export default function AuthScreen() {
         behavior="padding"
         keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 12}>
         <ScrollView
+          ref={scrollViewRef}
           contentContainerStyle={[
             styles.scrollContent,
-            keyboardHeight > 0 && { paddingBottom: keyboardHeight + 24 },
+            keyboardHeight > 0 && { paddingBottom: keyboardHeight + 60 },
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
@@ -686,6 +693,11 @@ export default function AuthScreen() {
                 />
                 <TextInput
                   value={pin}
+                  onFocus={() => {
+                    setTimeout(() => {
+                      scrollViewRef.current?.scrollToEnd({ animated: true });
+                    }, 120);
+                  }}
                   onChangeText={(text) => {
                     setPin(text);
                     clearError('pin');
