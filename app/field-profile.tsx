@@ -331,6 +331,7 @@ export default function FieldProfileScreen() {
               {activeCycle?.fertilizer_schedules && activeCycle.fertilizer_schedules.length > 0 ? (
                 activeCycle.fertilizer_schedules.map((entry, idx) => {
                   const fertId = entry.fertilizer_id ?? entry.schedule_id ?? `fert-${idx}`;
+                  const isRowPending = applyFertilizerMutation.isPending && applyFertilizerMutation.variables === fertId;
                   return (
                   <View key={String(fertId)} style={[styles.ledgerRow, entry.is_applied && styles.ledgerRowApplied]}>
                     <View style={styles.ledgerHeader}>
@@ -343,14 +344,22 @@ export default function FieldProfileScreen() {
                         disabled={entry.is_applied || applyFertilizerMutation.isPending}
                         style={[styles.appliedPill, entry.is_applied ? styles.appliedPillDone : styles.appliedPillScheduled]}
                         activeOpacity={0.8}>
-                        <Ionicons
-                          name={entry.is_applied ? 'checkmark-circle' : 'ellipse-outline'}
-                          size={14}
-                          color={entry.is_applied ? Colors.light.primaryDark : '#B45309'}
-                          style={{ marginRight: 4 }}
-                        />
+                        {isRowPending ? (
+                          <ActivityIndicator size="small" color="#B45309" style={{ marginRight: 5 }} />
+                        ) : (
+                          <Ionicons
+                            name={entry.is_applied ? 'checkmark-circle' : 'ellipse-outline'}
+                            size={14}
+                            color={entry.is_applied ? Colors.light.primaryDark : '#B45309'}
+                            style={{ marginRight: 4 }}
+                          />
+                        )}
                         <Text style={[styles.appliedPillText, entry.is_applied ? styles.appliedPillTextDone : styles.appliedPillTextScheduled]}>
-                          {entry.is_applied ? t.applied : (language === 'ur' ? 'مکمل کریں' : 'Mark Applied')}
+                          {isRowPending
+                            ? (language === 'ur' ? 'محفوظ ہو رہا ہے...' : 'Saving...')
+                            : entry.is_applied
+                              ? t.applied
+                              : (language === 'ur' ? 'مکمل کریں' : 'Mark Applied')}
                         </Text>
                       </TouchableOpacity>
                     </View>
@@ -439,14 +448,22 @@ export default function FieldProfileScreen() {
                         disabled={irrig.is_completed || completeIrrigationMutation.isPending}
                         style={[styles.appliedPill, irrig.is_completed ? styles.appliedPillDone : styles.appliedPillScheduled]}
                         activeOpacity={0.8}>
-                        <Ionicons
-                          name={irrig.is_completed ? 'checkmark-circle' : 'ellipse-outline'}
-                          size={14}
-                          color={irrig.is_completed ? Colors.light.primaryDark : '#B45309'}
-                          style={{ marginRight: 4 }}
-                        />
+                        {completeIrrigationMutation.isPending && completeIrrigationMutation.variables === irrigId ? (
+                          <ActivityIndicator size="small" color="#B45309" style={{ marginRight: 5 }} />
+                        ) : (
+                          <Ionicons
+                            name={irrig.is_completed ? 'checkmark-circle' : 'ellipse-outline'}
+                            size={14}
+                            color={irrig.is_completed ? Colors.light.primaryDark : '#B45309'}
+                            style={{ marginRight: 4 }}
+                          />
+                        )}
                         <Text style={[styles.appliedPillText, irrig.is_completed ? styles.appliedPillTextDone : styles.appliedPillTextScheduled]}>
-                          {irrig.is_completed ? t.completed : (language === 'ur' ? 'مکمل کریں' : 'Mark Done')}
+                          {completeIrrigationMutation.isPending && completeIrrigationMutation.variables === irrigId
+                            ? (language === 'ur' ? 'محفوظ ہو رہا ہے...' : 'Saving...')
+                            : irrig.is_completed
+                              ? t.completed
+                              : (language === 'ur' ? 'مکمل کریں' : 'Mark Done')}
                         </Text>
                       </TouchableOpacity>
                     </View>
