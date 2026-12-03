@@ -92,14 +92,26 @@ export function useApplyFertilizerMutation(fieldId?: string, cycleId?: string) {
       logger.info('Marking fertilizer applied for schedule:', scheduleId);
       return await api.applyFertilizer(scheduleId);
     },
-    onSuccess: (updated) => {
-      logger.info('Fertilizer schedule updated:', updated.fertilizer_id ?? updated.schedule_id);
-      if (cycleId) {
-        queryClient.invalidateQueries({ queryKey: CYCLE_QUERY_KEYS.detail(cycleId) });
-      }
+    onSuccess: (updated, scheduleId) => {
+      const targetId = String(updated.fertilizer_id ?? updated.schedule_id ?? scheduleId);
+      logger.info('Fertilizer schedule updated:', targetId);
+      const patchCycle = (old: CycleResponseDTO | null | undefined) => {
+        if (!old || !old.fertilizer_schedules) return old;
+        return {
+          ...old,
+          fertilizer_schedules: old.fertilizer_schedules.map((f) =>
+            String(f.fertilizer_id ?? f.schedule_id) === targetId
+              ? { ...f, is_applied: true, applied_at: updated.applied_at ?? new Date().toISOString() }
+              : f
+          ),
+        };
+      };
       if (fieldId) {
-        queryClient.invalidateQueries({ queryKey: CYCLE_QUERY_KEYS.activeByField(fieldId) });
+        queryClient.setQueryData<CycleResponseDTO | null>(CYCLE_QUERY_KEYS.activeByField(fieldId), patchCycle);
         queryClient.invalidateQueries({ queryKey: ADVISORY_QUERY_KEYS.decision(fieldId) });
+      }
+      if (cycleId) {
+        queryClient.setQueryData<CycleResponseDTO | null>(CYCLE_QUERY_KEYS.detail(cycleId), patchCycle);
       }
     },
     onError: (err) => {
@@ -119,14 +131,26 @@ export function useCompleteIrrigationMutation(fieldId?: string, cycleId?: string
       logger.info('Marking irrigation completed for schedule:', scheduleId);
       return await api.completeIrrigation(scheduleId);
     },
-    onSuccess: (updated) => {
-      logger.info('Irrigation schedule updated:', updated.irrigation_id ?? updated.schedule_id);
-      if (cycleId) {
-        queryClient.invalidateQueries({ queryKey: CYCLE_QUERY_KEYS.detail(cycleId) });
-      }
+    onSuccess: (updated, scheduleId) => {
+      const targetId = String(updated.irrigation_id ?? updated.schedule_id ?? scheduleId);
+      logger.info('Irrigation schedule updated:', targetId);
+      const patchCycle = (old: CycleResponseDTO | null | undefined) => {
+        if (!old || !old.irrigation_schedules) return old;
+        return {
+          ...old,
+          irrigation_schedules: old.irrigation_schedules.map((ir) =>
+            String(ir.irrigation_id ?? ir.schedule_id) === targetId
+              ? { ...ir, is_completed: true, completed_at: updated.completed_at ?? new Date().toISOString() }
+              : ir
+          ),
+        };
+      };
       if (fieldId) {
-        queryClient.invalidateQueries({ queryKey: CYCLE_QUERY_KEYS.activeByField(fieldId) });
+        queryClient.setQueryData<CycleResponseDTO | null>(CYCLE_QUERY_KEYS.activeByField(fieldId), patchCycle);
         queryClient.invalidateQueries({ queryKey: ADVISORY_QUERY_KEYS.decision(fieldId) });
+      }
+      if (cycleId) {
+        queryClient.setQueryData<CycleResponseDTO | null>(CYCLE_QUERY_KEYS.detail(cycleId), patchCycle);
       }
     },
     onError: (err) => {
