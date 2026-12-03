@@ -668,20 +668,28 @@ export default function AuthScreen() {
                   style={styles.inputIcon}
                 />
                 <TextInput
-                  value={pin}
+                  value={showPin ? pin : '•'.repeat(pin.length)}
                   onFocus={() => {
                     setTimeout(() => {
                       scrollViewRef.current?.scrollToEnd({ animated: true });
                     }, 120);
                   }}
                   onChangeText={(text) => {
-                    setPin(text.replace(/\D/g, ''));
+                    if (showPin) {
+                      setPin(text.replace(/\D/g, '').slice(0, 6));
+                    } else if (text.length < pin.length) {
+                      setPin(pin.slice(0, text.length));
+                    } else {
+                      const addedDigits = text.replace(/•/g, '').replace(/\D/g, '');
+                      if (addedDigits.length > 0) {
+                        setPin((pin + addedDigits).slice(0, 6));
+                      }
+                    }
                     clearError('pin');
                   }}
                   placeholder={isUrdu ? '4 سے 6 ہندسوں کا پن' : 'Enter 4–6 digit PIN'}
                   placeholderTextColor="#94A3B8"
-                  secureTextEntry={!showPin}
-                  keyboardType="numeric"
+                  keyboardType="phone-pad"
                   autoComplete="off"
                   maxLength={6}
                   style={styles.textInput}
