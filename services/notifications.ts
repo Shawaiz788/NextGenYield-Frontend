@@ -1,6 +1,5 @@
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Notifications from 'expo-notifications';
 import { AgronomicDecisionDTO } from './api-client';
 import { ScanNeedEvaluation } from './stage-guard';
 import { logger } from './logger';
@@ -9,24 +8,57 @@ const NOTIF_LOG_PREFIX = 'ngy_notif_sent_v1:';
 const SCHEDULED_SCAN_KEY_PREFIX = 'ngy_notif_sched_scan_v1:';
 const ANDROID_CHANNEL_ID = 'nextgenyield-field-alerts';
 
+type NotificationsModule = typeof import('expo-notifications');
+
+let cachedNotificationsModule: NotificationsModule | null | undefined;
 let handlerConfigured = false;
 
-function ensureNotificationHandler() {
+/**
+ * Safely load expo-notifications at runtime so older development builds
+ * compiled before expo-notifications was added never crash with
+ * "Cannot find native module 'ExpoPushTokenManager'".
+ */
+function getNotificationsModule(): NotificationsModule | null {
+  if (Platform.OS === 'web') return null;
+  if (cachedNotificationsModule !== undefined) {
+    return cachedNotificationsModule;
+  }
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require('expo-notifications') as NotificationsModule;
+    cachedNotificationsModule = mod;
+    return mod;
+  } catch (err) {
+    cachedNotificationsModule = null;
+    logger.warn(
+      '[NextGenYield:Notifications] Native module unavailable in this dev build; skipping OS notifications until dev client is rebuilt:',
+      err
+    );
+    return null;
+  }
+}
+
+function ensureNotificationHandler(Notifications: NotificationsModule) {
   if (handlerConfigured || Platform.OS === 'web') return;
   handlerConfigured = true;
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowBanner: true,
-      shouldShowList: true,
-      shouldPlaySound: true,
-      shouldSetBadge: false,
-    }),
-  });
+  try {
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: true,
+        shouldSetBadge: false,
+      }),
+    });
+  } catch (err) {
+    logger.warn('[NextGenYield:Notifications] Could not set notification handler:', err);
+  }
 }
 
 export async function requestFieldNotificationPermissions(): Promise<boolean> {
-  if (Platform.OS === 'web') return false;
-  ensureNotificationHandler();
+  const Notifications = getNotificationsModule();
+  if (!Notifications) return false;
+  ensureNotificationHandler(Notifications);
 
   try {
     if (Platform.OS === 'android') {
@@ -87,6 +119,9 @@ export async function syncFieldNotifications(params: {
 }): Promise<void> {
   if (Platform.OS === 'web' || !params.fieldId) return;
 
+  const Notifications = getNotificationsModule();
+  if (!Notifications) return;
+
   const granted = await requestFieldNotificationPermissions();
   if (!granted) return;
 
@@ -106,7 +141,7 @@ export async function syncFieldNotifications(params: {
             data: { type: 'scan_reminder', fieldId },
             ...(Platform.OS === 'android' ? { channelId: ANDROID_CHANNEL_ID } : {}),
           },
-          trigger: null, // Deliver immediately
+          trigger: null,
         });
         await markNotifiedToday(scanKey);
         logger.info('[NextGenYield:Notifications]', `Dispatched scan reminder for ${fieldName}`);
