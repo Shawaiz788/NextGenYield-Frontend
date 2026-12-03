@@ -48,12 +48,52 @@ export function useCreatePostMutation() {
 
 export function useToggleLikeMutation() {
   const queryClient = useQueryClient();
-  return useMutation<{ post_id: string; liked: boolean; likes_count: number }, Error, string>({
+  return useMutation<
+    { post_id: string; liked: boolean; likes_count: number },
+    Error,
+    string,
+    { previousEntries: [readonly unknown[], CommunityPostDTO[] | undefined][] }
+  >({
     mutationFn: async (postId) => {
       return await api.togglePostLike(postId);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['community_posts'] });
+    onMutate: async (postId) => {
+      await queryClient.cancelQueries({ queryKey: ['community_posts'] });
+      const previousEntries = queryClient.getQueriesData<CommunityPostDTO[]>({
+        queryKey: ['community_posts'],
+      });
+      queryClient.setQueriesData<CommunityPostDTO[]>(
+        { queryKey: ['community_posts'] },
+        (old) =>
+          old?.map((post) => {
+            if (post.post_id !== postId) return post;
+            const nextLiked = !post.is_liked_by_me;
+            return {
+              ...post,
+              is_liked_by_me: nextLiked,
+              likes_count: Math.max(0, (post.likes_count || 0) + (nextLiked ? 1 : -1)),
+            };
+          })
+      );
+      return { previousEntries };
+    },
+    onError: (_err, _postId, context) => {
+      if (context?.previousEntries) {
+        for (const [key, data] of context.previousEntries) {
+          queryClient.setQueryData(key, data);
+        }
+      }
+    },
+    onSuccess: (res) => {
+      queryClient.setQueriesData<CommunityPostDTO[]>(
+        { queryKey: ['community_posts'] },
+        (old) =>
+          old?.map((post) =>
+            post.post_id === res.post_id
+              ? { ...post, is_liked_by_me: res.liked, likes_count: res.likes_count }
+              : post
+          )
+      );
     },
   });
 }
