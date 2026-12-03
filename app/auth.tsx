@@ -699,13 +699,14 @@ export default function AuthScreen() {
                     }, 120);
                   }}
                   onChangeText={(text) => {
-                    setPin(text);
+                    setPin(text.replace(/\D/g, ''));
                     clearError('pin');
                   }}
-                  placeholder={isUrdu ? '4 ہندسوں کا پن' : 'Enter 4-digit PIN'}
+                  placeholder={isUrdu ? '4 سے 6 ہندسوں کا پن' : 'Enter 4–6 digit PIN'}
                   placeholderTextColor="#94A3B8"
                   secureTextEntry={!showPin}
                   keyboardType="number-pad"
+                  inputMode="numeric"
                   maxLength={6}
                   style={styles.textInput}
                   editable={submitStatus !== 'sending'}
