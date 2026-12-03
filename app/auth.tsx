@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   ScrollView,
   KeyboardAvoidingView,
-  Keyboard,
   Platform,
   ActivityIndicator,
 } from 'react-native';
@@ -65,28 +64,7 @@ export default function AuthScreen() {
   const { login, language, setLanguage, userProfile } = useApp();
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [showPin, setShowPin] = useState(false);
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
   const scrollViewRef = useRef<ScrollView>(null);
-
-  React.useEffect(() => {
-    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const subShow = Keyboard.addListener(showEvent, (e) => {
-      const kh = e.endCoordinates?.height || 0;
-      setKeyboardHeight(kh);
-      setTimeout(() => {
-        scrollViewRef.current?.scrollTo({ y: 180, animated: true });
-      }, 80);
-    });
-    const subHide = Keyboard.addListener(hideEvent, () => {
-      setKeyboardHeight(0);
-      scrollViewRef.current?.scrollTo({ y: 0, animated: true });
-    });
-    return () => {
-      subShow.remove();
-      subHide.remove();
-    };
-  }, []);
 
   // Form state - inputs start completely empty by default
   const [fullName, setFullName] = useState('');
@@ -374,16 +352,14 @@ export default function AuthScreen() {
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior="padding"
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 12}>
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}>
         <ScrollView
           ref={scrollViewRef}
-          contentContainerStyle={[
-            styles.scrollContent,
-            keyboardHeight > 0 && { paddingBottom: keyboardHeight + 60 },
-          ]}
+          contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag">
+          keyboardDismissMode="interactive"
+          automaticallyAdjustKeyboardInsets>
 
           {/* ─── Top Illustration Area ─── */}
           <View style={styles.heroSection}>
