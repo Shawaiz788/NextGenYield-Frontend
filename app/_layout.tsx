@@ -50,13 +50,12 @@ export const unstable_settings = {
   initialRouteName: 'auth',
 };
 
-function NavigationGuard() {
+function RootNavigationShell() {
   const { isAuthenticated, isAuthLoading } = useApp();
   const segments = useSegments();
   const router = useRouter();
 
   useEffect(() => {
-    // Wait until secure session restoration check finishes
     if (isAuthLoading) return;
 
     const inAuthGroup = segments[0] === 'auth';
@@ -68,7 +67,34 @@ function NavigationGuard() {
     }
   }, [isAuthenticated, isAuthLoading, segments, router]);
 
-  return null;
+  // Block mounting any tab/home screens until SecureStore session restoration completes
+  if (isAuthLoading) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F8FAFC' }}>
+        <ActivityIndicator size="large" color="#16A34A" />
+      </View>
+    );
+  }
+
+  return (
+    <Stack
+      initialRouteName={isAuthenticated ? '(tabs)' : 'auth'}
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: '#F8FAFC' },
+      }}>
+      <Stack.Screen name="auth" options={{ headerShown: false }} />
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen
+        name="field-profile"
+        options={{
+          presentation: 'modal',
+          headerShown: false,
+        }}
+      />
+      <Stack.Screen name="modal" options={{ presentation: 'modal', headerShown: false }} />
+    </Stack>
+  );
 }
 
 export default function RootLayout() {
@@ -99,24 +125,7 @@ export default function RootLayout() {
         <AppProvider>
           <ThemeProvider value={DefaultTheme}>
             <StatusBar style="dark" backgroundColor="#FFFFFF" />
-            <NavigationGuard />
-            <Stack
-              initialRouteName="auth"
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: '#F8FAFC' },
-              }}>
-              <Stack.Screen name="auth" options={{ headerShown: false }} />
-              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-              <Stack.Screen
-                name="field-profile"
-                options={{
-                  presentation: 'modal',
-                  headerShown: false,
-                }}
-              />
-              <Stack.Screen name="modal" options={{ presentation: 'modal', headerShown: false }} />
-            </Stack>
+            <RootNavigationShell />
           </ThemeProvider>
         </AppProvider>
       </PersistQueryClientProvider>
