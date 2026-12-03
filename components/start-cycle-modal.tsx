@@ -38,16 +38,31 @@ function getDaysAgoFormatted(daysAgo: number): string {
   return formatDateForDisplay(d);
 }
 
+function toLocalIsoDate(d: Date): string {
+  const yr = d.getFullYear();
+  const mon = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${yr}-${mon}-${day}`;
+}
+
 function normalizeToIsoDate(dateStr: string): string {
   const trimmed = dateStr.trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
     return trimmed;
   }
+  const dmyMatch = /^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/.exec(trimmed);
+  if (dmyMatch) {
+    const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+    const mIdx = months.indexOf(dmyMatch[2].toLowerCase());
+    if (mIdx >= 0) {
+      return toLocalIsoDate(new Date(Number(dmyMatch[3]), mIdx, Number(dmyMatch[1])));
+    }
+  }
   const parsed = new Date(trimmed);
   if (!isNaN(parsed.getTime())) {
-    return parsed.toISOString().split('T')[0];
+    return toLocalIsoDate(parsed);
   }
-  return new Date().toISOString().split('T')[0];
+  return toLocalIsoDate(new Date());
 }
 
 interface StartCycleModalProps {

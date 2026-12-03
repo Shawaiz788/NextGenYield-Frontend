@@ -157,6 +157,27 @@ export default function DashboardScreen() {
   }, [cycleObservations, selectedField?.history, language]);
 
   const computedDas = React.useMemo(() => {
+    const parseLocalCalendarDate = (raw: string): Date | null => {
+      const trimmed = raw.trim();
+      const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
+      if (isoMatch) {
+        return new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]));
+      }
+      const dmyMatch = /^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/.exec(trimmed);
+      if (dmyMatch) {
+        const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+        const mIdx = months.indexOf(dmyMatch[2].toLowerCase());
+        if (mIdx >= 0) {
+          return new Date(Number(dmyMatch[3]), mIdx, Number(dmyMatch[1]));
+        }
+      }
+      const fallback = new Date(trimmed);
+      if (!isNaN(fallback.getTime())) {
+        return new Date(fallback.getFullYear(), fallback.getMonth(), fallback.getDate());
+      }
+      return null;
+    };
+
     const rawDate =
       activeCycle?.sowing_date ||
       (selectedField?.sowingDate &&
@@ -166,9 +187,14 @@ export default function DashboardScreen() {
         : null);
 
     if (rawDate) {
-      const sowingTime = new Date(rawDate).getTime();
-      if (!isNaN(sowingTime)) {
-        const diffDays = Math.max(1, Math.floor((Date.now() - sowingTime) / (1000 * 60 * 60 * 24)) + 1);
+      const sowingLocal = parseLocalCalendarDate(rawDate);
+      if (sowingLocal) {
+        const now = new Date();
+        const todayLocal = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const diffDays = Math.max(
+          1,
+          Math.round((todayLocal.getTime() - sowingLocal.getTime()) / (1000 * 60 * 60 * 24)) + 1
+        );
         const das = Math.min(diffDays, 140);
         const pct = Math.max(1, Math.min(100, Math.round((das / 140) * 100)));
         return { das, pct, label: `Day ${das} / 140 (${pct}%)` };
@@ -181,14 +207,8 @@ export default function DashboardScreen() {
       return { das, pct, label: `Day ${das} / 140 (${pct}%)` };
     }
 
-    if (isCycleActive) {
-      const stageTypicalDas = [15, 45, 75, 95, 115, 135][inspectedStageIndex ?? selectedField?.currentStageIndex ?? 0] || 15;
-      const pct = Math.round((stageTypicalDas / 140) * 100);
-      return { das: stageTypicalDas, pct, label: `Day ${stageTypicalDas} / 140 (${pct}%)` };
-    }
-
     return { das: 1, pct: 1, label: 'Day 1 / 140 (1%)' };
-  }, [activeCycle?.sowing_date, selectedField?.sowingDate, selectedField?.daysAfterSowing, isCycleActive, inspectedStageIndex, selectedField?.currentStageIndex]);
+  }, [activeCycle?.sowing_date, selectedField?.sowingDate, selectedField?.daysAfterSowing]);
 
   const activeStageIndex = React.useMemo(() => {
     if (timelineObservations.length > 0) {
