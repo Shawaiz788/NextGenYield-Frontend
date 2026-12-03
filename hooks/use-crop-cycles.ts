@@ -87,13 +87,13 @@ export function useStartCropCycleMutation() {
 export function useApplyFertilizerMutation(fieldId?: string, cycleId?: string) {
   const queryClient = useQueryClient();
 
-  return useMutation<FertilizerScheduleDTO, Error, number>({
+  return useMutation<FertilizerScheduleDTO, Error, string | number>({
     mutationFn: async (scheduleId) => {
       logger.info('Marking fertilizer applied for schedule:', scheduleId);
       return await api.applyFertilizer(scheduleId);
     },
     onSuccess: (updated) => {
-      logger.info('Fertilizer schedule updated:', updated.schedule_id);
+      logger.info('Fertilizer schedule updated:', updated.fertilizer_id ?? updated.schedule_id);
       if (cycleId) {
         queryClient.invalidateQueries({ queryKey: CYCLE_QUERY_KEYS.detail(cycleId) });
       }
@@ -114,13 +114,13 @@ export function useApplyFertilizerMutation(fieldId?: string, cycleId?: string) {
 export function useCompleteIrrigationMutation(fieldId?: string, cycleId?: string) {
   const queryClient = useQueryClient();
 
-  return useMutation<IrrigationScheduleDTO, Error, number>({
+  return useMutation<IrrigationScheduleDTO, Error, string | number>({
     mutationFn: async (scheduleId) => {
       logger.info('Marking irrigation completed for schedule:', scheduleId);
       return await api.completeIrrigation(scheduleId);
     },
     onSuccess: (updated) => {
-      logger.info('Irrigation schedule updated:', updated.schedule_id);
+      logger.info('Irrigation schedule updated:', updated.irrigation_id ?? updated.schedule_id);
       if (cycleId) {
         queryClient.invalidateQueries({ queryKey: CYCLE_QUERY_KEYS.detail(cycleId) });
       }

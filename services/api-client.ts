@@ -112,25 +112,31 @@ export interface StartCycleDTO {
 }
 
 export interface FertilizerScheduleDTO {
-  schedule_id: number;
+  fertilizer_id?: string;
+  schedule_id?: string | number;
   cycle_id: string;
-  stage_name: string;
+  split_number?: number;
+  stage_name?: string;
   nutrient_type: string;
   dose_per_acre: string;
   target_das: number;
   is_applied: boolean;
   applied_date?: string | null;
+  applied_at?: string | null;
 }
 
 export interface IrrigationScheduleDTO {
-  schedule_id: number;
+  irrigation_id?: string;
+  schedule_id?: string | number;
   cycle_id: string;
-  stage_name: string;
+  stage_name?: string;
   event_name: string;
+  water_source?: string;
   target_das: number;
-  water_depth_inches: number;
+  water_depth_inches?: number;
   is_completed: boolean;
   completed_date?: string | null;
+  completed_at?: string | null;
 }
 
 export interface CycleResponseDTO {
@@ -906,13 +912,13 @@ class ApiClient {
     }
   }
 
-  async applyFertilizer(scheduleId: number): Promise<FertilizerScheduleDTO> {
+  async applyFertilizer(scheduleId: string | number): Promise<FertilizerScheduleDTO> {
         return this.request<FertilizerScheduleDTO>(`/crop-cycles/fertilizer/${scheduleId}/apply`, {
           method: 'PUT',
         });
       }
 
-  async completeIrrigation(scheduleId: number): Promise<IrrigationScheduleDTO> {
+  async completeIrrigation(scheduleId: string | number): Promise<IrrigationScheduleDTO> {
         return this.request<IrrigationScheduleDTO>(`/crop-cycles/irrigation/${scheduleId}/complete`, {
           method: 'PUT',
         });

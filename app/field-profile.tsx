@@ -329,13 +329,17 @@ export default function FieldProfileScreen() {
 
             <View style={styles.ledgerList}>
               {activeCycle?.fertilizer_schedules && activeCycle.fertilizer_schedules.length > 0 ? (
-                activeCycle.fertilizer_schedules.map((entry) => (
-                  <View key={entry.schedule_id} style={[styles.ledgerRow, entry.is_applied && styles.ledgerRowApplied]}>
+                activeCycle.fertilizer_schedules.map((entry, idx) => {
+                  const fertId = entry.fertilizer_id ?? entry.schedule_id ?? `fert-${idx}`;
+                  return (
+                  <View key={String(fertId)} style={[styles.ledgerRow, entry.is_applied && styles.ledgerRowApplied]}>
                     <View style={styles.ledgerHeader}>
-                      <Text style={[styles.ledgerStage, { fontSize: 13.5 * fontMultiplier }]}>{entry.stage_name}</Text>
+                      <Text style={[styles.ledgerStage, { fontSize: 13.5 * fontMultiplier }]}>
+                        {entry.stage_name || (language === 'ur' ? `قسط ${entry.split_number ?? idx + 1}` : `Split ${entry.split_number ?? idx + 1}`)}
+                      </Text>
                       <TouchableOpacity
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        onPress={() => applyFertilizerMutation.mutate(entry.schedule_id)}
+                        onPress={() => applyFertilizerMutation.mutate(fertId)}
                         disabled={entry.is_applied || applyFertilizerMutation.isPending}
                         style={[styles.appliedPill, entry.is_applied ? styles.appliedPillDone : styles.appliedPillScheduled]}
                         activeOpacity={0.8}>
@@ -354,7 +358,8 @@ export default function FieldProfileScreen() {
                     <Text style={styles.ledgerDose}>Dose: {entry.dose_per_acre}</Text>
                     <Text style={styles.ledgerDate}>📅 Target DAS: Day {entry.target_das}</Text>
                   </View>
-                ))
+                  );
+                })
               ) : (
                 selectedField.fertilizerPlan.map((entry, idx) => (
                   <View key={idx} style={[styles.ledgerRow, entry.applied && styles.ledgerRowApplied]}>
@@ -409,13 +414,15 @@ export default function FieldProfileScreen() {
 
             <View style={styles.ledgerList}>
               {activeCycle?.irrigation_schedules && activeCycle.irrigation_schedules.length > 0 ? (
-                activeCycle.irrigation_schedules.map((irrig) => (
-                  <View key={irrig.schedule_id} style={[styles.ledgerRow, irrig.is_completed && styles.ledgerRowApplied]}>
+                activeCycle.irrigation_schedules.map((irrig, idx) => {
+                  const irrigId = irrig.irrigation_id ?? irrig.schedule_id ?? `irrig-${idx}`;
+                  return (
+                  <View key={String(irrigId)} style={[styles.ledgerRow, irrig.is_completed && styles.ledgerRowApplied]}>
                     <View style={styles.ledgerHeader}>
                       <Text style={[styles.ledgerStage, { fontSize: 13.5 * fontMultiplier }]}>{irrig.event_name}</Text>
                       <TouchableOpacity
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        onPress={() => completeIrrigationMutation.mutate(irrig.schedule_id)}
+                        onPress={() => completeIrrigationMutation.mutate(irrigId)}
                         disabled={irrig.is_completed || completeIrrigationMutation.isPending}
                         style={[styles.appliedPill, irrig.is_completed ? styles.appliedPillDone : styles.appliedPillScheduled]}
                         activeOpacity={0.8}>
@@ -433,7 +440,8 @@ export default function FieldProfileScreen() {
                     <Text style={[styles.ledgerType, { fontSize: 13 * fontMultiplier }]}>{irrig.stage_name} · {irrig.water_depth_inches}&quot; Depth</Text>
                     <Text style={styles.ledgerDate}>📅 Target DAS: Day {irrig.target_das}</Text>
                   </View>
-                ))
+                  );
+                })
               ) : (
                 selectedField.irrigationPlan.map((irrig, idx) => (
                   <View key={idx} style={[styles.ledgerRow, irrig.completed && styles.ledgerRowApplied]}>
