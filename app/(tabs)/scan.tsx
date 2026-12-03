@@ -43,7 +43,9 @@ import {
 
 export default function CameraScanScreen() {
   const {
+    fields,
     selectedField,
+    setSelectedFieldId,
     addScanObservation,
     t,
     language,
@@ -54,6 +56,10 @@ export default function CameraScanScreen() {
   } = useApp();
 
   const isUrdu = language === 'ur';
+  const activeCycleFields = React.useMemo(
+    () => fields.filter((f) => f.isUserField !== false && f.cycleStatus === 'active'),
+    [fields]
+  );
 
   // ─── Backend AI API & Hardware Telemetry ─────────────────────────────────
   const { baseUrl, setBaseUrl } = useApiServerConfig();
@@ -69,6 +75,7 @@ export default function CameraScanScreen() {
   const isFocused = useIsFocused();
   const [showResultSheet, setShowResultSheet] = useState(false);
   const [isServerSettingsOpen, setIsServerSettingsOpen] = useState(false);
+  const [isFieldPickerOpen, setIsFieldPickerOpen] = useState(false);
 
   // ─── Sensor Downward Pitch Angle & Motion Stability ─────────────────────
   // Target sweet spot: 45° to 60°
@@ -80,7 +87,7 @@ export default function CameraScanScreen() {
   const steadySampleCountRef = useRef<number>(0);
 
   useEffect(() => {
-    if (!isFocused || showResultSheet || isServerSettingsOpen) {
+    if (!isFocused || showResultSheet || isServerSettingsOpen || isFieldPickerOpen) {
       prevAngleGoodRef.current = false;
       lastAccelRef.current = null;
       steadySampleCountRef.current = 0;
@@ -130,7 +137,7 @@ export default function CameraScanScreen() {
       lastAccelRef.current = null;
       steadySampleCountRef.current = 0;
     };
-  }, [isFocused, showResultSheet, isServerSettingsOpen]);
+  }, [isFocused, showResultSheet, isServerSettingsOpen, isFieldPickerOpen]);
 
   // ─── Laplacian Blur Guard & Prediction State ─────────────────────────────
   const { checkBlur, BlurCheckerBridge } = useLaplacianBlurChecker();
@@ -424,11 +431,17 @@ export default function CameraScanScreen() {
             <Ionicons name="close" size={22} color="#FFFFFF" />
           </TouchableOpacity>
 
-          {/* Selected Field Tag */}
-          <View style={styles.fieldTag}>
+          {/* Selected Field Tag (Tappable to Switch Active-Cycle Fields) */}
+          <TouchableOpacity
+            style={styles.fieldTag}
+            onPress={() => setIsFieldPickerOpen(true)}
+            activeOpacity={0.8}>
             <View style={styles.fieldTagDot} />
-            <Text style={styles.fieldTagText}>{selectedField.code}</Text>
-          </View>
+            <Text style={styles.fieldTagText} numberOfLines={1}>
+              {selectedField.displayName || selectedField.code}
+            </Text>
+            <Ionicons name="chevron-down" size={14} color="#FFFFFF" style={{ marginLeft: 4 }} />
+          </TouchableOpacity>
 
           {/* Live Server Health Indicator (Tappable for Server Settings) */}
           <TouchableOpacity
@@ -1035,6 +1048,92 @@ export default function CameraScanScreen() {
           </View>
         </View>
       </Modal>
+      )}
+
+      {/* ─── Active-Cycle Field Picker Modal ─── */}
+      {isFieldPickerOpen && (
+        <Modal
+          visible
+          animationType="fade"
+          transparent
+          onRequestClose={() => setIsFieldPickerOpen(false)}>
+          <TouchableOpacity
+            style={styles.settingsModalOverlay}
+            activeOpacity={1}
+            onPress={() => setIsFieldPickerOpen(false)}>
+            <TouchableOpacity activeOpacity={1} style={styles.fieldPickerCard}>
+              <View style={styles.settingsHeader}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Ionicons name="leaf-outline" size={20} color="#16A34A" />
+                  <Text style={styles.settingsTitle}>
+                    {isUrdu ? 'کھیت منتخب کریں' : 'Select Active Field'}
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={() => setIsFieldPickerOpen(false)}>
+                  <Ionicons name="close" size={20} color="#64748B" />
+                </TouchableOpacity>
+              </View>
+
+              <Text style={styles.fieldPickerSub}>
+                {isUrdu
+                  ? 'صرف وہ کھیت دکھائے جا رہے ہیں جن کا فصل دورانیہ شروع ہو چکا ہے'
+                  : 'Only fields with a started crop cycle can be scanned'}
+              </Text>
+
+              {activeCycleFields.length === 0 ? (
+                <View style={styles.fieldPickerEmpty}>
+                  <Ionicons name="information-circle-outline" size={26} color="#D97706" />
+                  <Text style={styles.fieldPickerEmptyText}>
+                    {isUrdu
+                      ? 'ابھی کسی کھیت کا فصل دورانیہ شروع نہیں ہوا۔ پہلے ہوم اسکرین سے دورانیہ شروع کریں۔'
+                      : 'No fields have an active crop cycle yet. Start a crop cycle on the Home screen first.'}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.fieldPickerGoHomeBtn}
+                    onPress={() => {
+                      setIsFieldPickerOpen(false);
+                      router.push('/(tabs)');
+                    }}
+                    activeOpacity={0.85}>
+                    <Text style={styles.fieldPickerGoHomeText}>
+                      {isUrdu ? 'ہوم اسکرین پر جائیں' : 'Go to Home'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <ScrollView style={{ maxHeight: 300 }} showsVerticalScrollIndicator={false}>
+                  {activeCycleFields.map((f) => {
+                    const isSelected = f.id === selectedField.id;
+                    return (
+                      <TouchableOpacity
+                        key={f.id}
+                        style={[styles.fieldPickerRow, isSelected && styles.fieldPickerRowActive]}
+                        activeOpacity={0.8}
+                        onPress={() => {
+                          setSelectedFieldId(f.id);
+                          setIsFieldPickerOpen(false);
+                        }}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.fieldPickerName, isSelected && { color: '#15803D' }]}>
+                            {f.displayName}
+                          </Text>
+                          <Text style={styles.fieldPickerMeta}>
+                            {f.areaAcres} {isUrdu ? 'ایکڑ' : 'ac'} · {f.wheatVariety || 'Wheat'}
+                          </Text>
+                        </View>
+                        {isSelected ? (
+                          <Ionicons name="checkmark-circle" size={20} color="#16A34A" />
+                        ) : (
+                          <Ionicons name="ellipse-outline" size={20} color="#CBD5E1" />
+                        )}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              )}
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </Modal>
       )}
 
       {BlurCheckerBridge}
@@ -2174,6 +2273,71 @@ const styles = StyleSheet.create({
   rejectedRetakeBtnText: {
     fontFamily: FontFamily.bold,
     fontSize: 15,
+    color: '#FFFFFF',
+  },
+  fieldPickerCard: {
+    width: '90%',
+    maxWidth: 380,
+    backgroundColor: '#FFFFFF',
+    borderRadius: Radius.xl,
+    padding: 18,
+    gap: 10,
+  },
+  fieldPickerSub: {
+    fontFamily: FontFamily.regular,
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: -4,
+  },
+  fieldPickerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+    marginBottom: 8,
+  },
+  fieldPickerRowActive: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#16A34A',
+  },
+  fieldPickerName: {
+    fontFamily: FontFamily.bold,
+    fontSize: 14,
+    color: '#0F172A',
+  },
+  fieldPickerMeta: {
+    fontFamily: FontFamily.regular,
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  fieldPickerEmpty: {
+    alignItems: 'center',
+    paddingVertical: 16,
+    gap: 8,
+  },
+  fieldPickerEmptyText: {
+    fontFamily: FontFamily.regular,
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#475569',
+    textAlign: 'center',
+  },
+  fieldPickerGoHomeBtn: {
+    marginTop: 4,
+    backgroundColor: '#16A34A',
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: Radius.md,
+  },
+  fieldPickerGoHomeText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 13.5,
     color: '#FFFFFF',
   },
 });
