@@ -67,6 +67,8 @@ export default function CameraScanScreen() {
   const cameraRef = useRef<CameraView>(null);
 
   const isFocused = useIsFocused();
+  const [showResultSheet, setShowResultSheet] = useState(false);
+  const [isServerSettingsOpen, setIsServerSettingsOpen] = useState(false);
 
   // ─── Sensor Downward Pitch Angle & Motion Stability ─────────────────────
   // Target sweet spot: 45° to 60°
@@ -78,7 +80,7 @@ export default function CameraScanScreen() {
   const steadySampleCountRef = useRef<number>(0);
 
   useEffect(() => {
-    if (!isFocused) {
+    if (!isFocused || showResultSheet || isServerSettingsOpen) {
       prevAngleGoodRef.current = false;
       lastAccelRef.current = null;
       steadySampleCountRef.current = 0;
@@ -86,14 +88,14 @@ export default function CameraScanScreen() {
       return;
     }
 
-    Accelerometer.setUpdateInterval(100);
+    Accelerometer.setUpdateInterval(200);
     const subscription = Accelerometer.addListener(({ x, y, z }) => {
       // Downward angle relative to ground:
       // In portrait: screen facing user, rear camera pointing down towards wheat canopy.
       const pitchRad = Math.atan2(Math.abs(z), Math.sqrt(x * x + y * y));
       const pitchDeg = Math.round((pitchRad * 180) / Math.PI);
       const clamped = Math.max(0, Math.min(90, pitchDeg));
-      setDownwardAngle(clamped);
+      setDownwardAngle((prev) => (prev === clamped ? prev : clamped));
 
       // Motion stability check to warn of handshake blur risk
       if (lastAccelRef.current) {
@@ -103,11 +105,11 @@ export default function CameraScanScreen() {
         const delta = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (delta > 0.09) {
           steadySampleCountRef.current = 0;
-          setIsShaky(true);
+          setIsShaky((prev) => (prev ? prev : true));
         } else if (delta < 0.06) {
           steadySampleCountRef.current += 1;
           if (steadySampleCountRef.current >= 3) {
-            setIsShaky(false);
+            setIsShaky((prev) => (prev ? false : prev));
           }
         }
       }
@@ -128,7 +130,7 @@ export default function CameraScanScreen() {
       lastAccelRef.current = null;
       steadySampleCountRef.current = 0;
     };
-  }, [isFocused]);
+  }, [isFocused, showResultSheet, isServerSettingsOpen]);
 
   // ─── Laplacian Blur Guard & Prediction State ─────────────────────────────
   const { checkBlur, BlurCheckerBridge } = useLaplacianBlurChecker();
@@ -137,8 +139,6 @@ export default function CameraScanScreen() {
   const [capturedImageUri, setCapturedImageUri] = useState<string | null>(null);
   const [prediction, setPrediction] = useState<GrowthStagePrediction | null>(null);
   const [inferenceError, setInferenceError] = useState<string | null>(null);
-  const [showResultSheet, setShowResultSheet] = useState(false);
-  const [isServerSettingsOpen, setIsServerSettingsOpen] = useState(false);
   const [tempUrlInput, setTempUrlInput] = useState(baseUrl);
   const [saveSuccessToast, setSaveSuccessToast] = useState(false);
   const uploadObsMutation = useUploadObservationMutation();
@@ -388,7 +388,7 @@ export default function CameraScanScreen() {
         </View>
       ) : (
       /* ─── Real Camera Viewfinder ─── */
-      <View style={styles.cameraContainer}>
+      <View style={styles.cameraContainer} collapsable={false}>
         {Platform.OS === 'web' ? (
           <View style={styles.webFallbackContainer}>
             <Ionicons name="camera-reverse-outline" size={64} color="#16A34A" />
@@ -405,14 +405,15 @@ export default function CameraScanScreen() {
               <Text style={styles.webPickBtnText}>{t.chooseFromGallery}</Text>
             </TouchableOpacity>
           </View>
-        ) : (
+        ) : isFocused ? (
           <CameraView
             ref={cameraRef}
             style={StyleSheet.absoluteFillObject}
             facing={facing}
             flash={flash}
+            active={isFocused && !showResultSheet}
           />
-        )}
+        ) : null}
 
         {/* ─── Top Control Bar ─── */}
         <View style={styles.topBar}>
@@ -568,7 +569,15 @@ export default function CameraScanScreen() {
       )}
 
       {/* ─── AI Prediction Result Modal Sheet ─── */}
-      <Modal visible={showResultSheet} animationType="slide" transparent>
+      {showResultSheet && (
+      <Modal
+        visible
+        animationType="slide"
+        transparent
+        onRequestClose={() => {
+          stopAudio();
+          setShowResultSheet(false);
+        }}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <View style={styles.modalHandle} />
@@ -983,9 +992,15 @@ export default function CameraScanScreen() {
           </View>
         </View>
       </Modal>
+      )}
 
       {/* ─── Server URL Configuration Modal ─── */}
-      <Modal visible={isServerSettingsOpen} animationType="fade" transparent>
+      {isServerSettingsOpen && (
+      <Modal
+        visible
+        animationType="fade"
+        transparent
+        onRequestClose={() => setIsServerSettingsOpen(false)}>
         <View style={styles.settingsModalOverlay}>
           <View style={styles.settingsModalCard}>
             <View style={styles.settingsHeader}>
@@ -1020,6 +1035,7 @@ export default function CameraScanScreen() {
           </View>
         </View>
       </Modal>
+      )}
 
       {BlurCheckerBridge}
     </SafeAreaView>
