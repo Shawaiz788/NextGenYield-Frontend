@@ -416,10 +416,23 @@ export default function FieldProfileScreen() {
               {activeCycle?.irrigation_schedules && activeCycle.irrigation_schedules.length > 0 ? (
                 activeCycle.irrigation_schedules.map((irrig, idx) => {
                   const irrigId = irrig.irrigation_id ?? irrig.schedule_id ?? `irrig-${idx}`;
+                  const metaLine = [
+                    irrig.stage_name,
+                    irrig.water_source ? `${t.source}: ${irrig.water_source}` : null,
+                    irrig.water_depth_inches ? `${irrig.water_depth_inches}" Depth` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
                   return (
                   <View key={String(irrigId)} style={[styles.ledgerRow, irrig.is_completed && styles.ledgerRowApplied]}>
-                    <View style={styles.ledgerHeader}>
-                      <Text style={[styles.ledgerStage, { fontSize: 13.5 * fontMultiplier }]}>{irrig.event_name}</Text>
+                    <Text style={[styles.ledgerStage, { fontSize: 13.5 * fontMultiplier, lineHeight: 19 * fontMultiplier }]}>
+                      {irrig.event_name}
+                    </Text>
+                    {metaLine ? (
+                      <Text style={[styles.ledgerType, { fontSize: 12.5 * fontMultiplier }]}>{metaLine}</Text>
+                    ) : null}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, gap: 8 }}>
+                      <Text style={[styles.ledgerDate, { flex: 1 }]}>📅 Target DAS: Day {irrig.target_das}</Text>
                       <TouchableOpacity
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                         onPress={() => completeIrrigationMutation.mutate(irrigId)}
@@ -437,24 +450,24 @@ export default function FieldProfileScreen() {
                         </Text>
                       </TouchableOpacity>
                     </View>
-                    <Text style={[styles.ledgerType, { fontSize: 13 * fontMultiplier }]}>{irrig.stage_name} · {irrig.water_depth_inches}&quot; Depth</Text>
-                    <Text style={styles.ledgerDate}>📅 Target DAS: Day {irrig.target_das}</Text>
                   </View>
                   );
                 })
               ) : (
                 selectedField.irrigationPlan.map((irrig, idx) => (
                   <View key={idx} style={[styles.ledgerRow, irrig.completed && styles.ledgerRowApplied]}>
-                    <View style={styles.ledgerHeader}>
-                      <Text style={[styles.ledgerStage, { fontSize: 13 * fontMultiplier }]}>{irrig.event}</Text>
+                    <Text style={[styles.ledgerStage, { fontSize: 13.5 * fontMultiplier, lineHeight: 19 * fontMultiplier }]}>
+                      {irrig.event}
+                    </Text>
+                    <Text style={[styles.ledgerType, { fontSize: 12.5 * fontMultiplier }]}>{t.source}: {irrig.source}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, gap: 8 }}>
+                      <Text style={[styles.ledgerDate, { flex: 1 }]}>{t.date}: {irrig.date}</Text>
                       <View style={[styles.appliedPill, irrig.completed ? styles.appliedPillDone : styles.appliedPillScheduled]}>
                         <Text style={[styles.appliedPillText, irrig.completed ? styles.appliedPillTextDone : styles.appliedPillTextScheduled]}>
                           {irrig.completed ? t.completed : t.upcoming}
                         </Text>
                       </View>
                     </View>
-                    <Text style={[styles.ledgerType, { fontSize: 13 * fontMultiplier }]}>{t.source}: {irrig.source}</Text>
-                    <Text style={styles.ledgerDate}>{t.date}: {irrig.date}</Text>
                   </View>
                 ))
               )}
