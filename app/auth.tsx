@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   ScrollView,
   KeyboardAvoidingView,
+  Keyboard,
   Platform,
   ActivityIndicator,
 } from 'react-native';
@@ -64,6 +65,22 @@ export default function AuthScreen() {
   const { login, language, setLanguage, userProfile } = useApp();
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [showPin, setShowPin] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  React.useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const subShow = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e.endCoordinates?.height || 0);
+    });
+    const subHide = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      subShow.remove();
+      subHide.remove();
+    };
+  }, []);
 
   // Form state - inputs start completely empty by default
   const [fullName, setFullName] = useState('');
@@ -347,13 +364,16 @@ export default function AuthScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}>
+        behavior="padding"
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 12}>
         <ScrollView
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            keyboardHeight > 0 && { paddingBottom: keyboardHeight + 24 },
+          ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag">
@@ -363,14 +383,8 @@ export default function AuthScreen() {
             <View style={styles.heroGradient}>
               <View style={styles.logoHalo}>
                 <View style={styles.logoBg}>
-                  <MaterialCommunityIcons name="sprout" size={32} color="#FFFFFF" />
+                  <MaterialCommunityIcons name="sprout" size={30} color="#FFFFFF" />
                 </View>
-              </View>
-              <View style={styles.trustPill}>
-                <Ionicons name="sparkles" size={12} color="#15803D" />
-                <Text style={styles.trustPillText}>
-                  {isUrdu ? 'پنجاب کا تصدیق شدہ زرعی AI پلیٹ فارم' : 'Verified Punjab Agri-AI Platform'}
-                </Text>
               </View>
               <Text style={styles.heroTitle}>NextGenYield</Text>
               <Text style={styles.heroSubtitle}>
@@ -763,11 +777,11 @@ const styles = StyleSheet.create({
   },
   heroGradient: {
     backgroundColor: '#F0FDF4',
-    paddingTop: 40,
-    paddingBottom: 32,
+    paddingTop: 20,
+    paddingBottom: 18,
     alignItems: 'center',
-    borderBottomLeftRadius: 32,
-    borderBottomRightRadius: 32,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(22, 163, 74, 0.10)',
   },
