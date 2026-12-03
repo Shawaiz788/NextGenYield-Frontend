@@ -53,6 +53,10 @@ export interface FieldUpdateDTO {
   center_latitude?: number;
   center_longitude?: number;
   soil_texture?: string;
+  soil_fertility?: string;
+  is_saline?: boolean;
+  water_source?: string;
+  warabandi_weekday?: number | null;
 }
 
 export interface FieldResponseDTO {
@@ -71,10 +75,15 @@ export interface FieldResponseDTO {
   center_latitude: number;
   center_longitude: number;
   soil_texture?: string;
+  soil_fertility?: string;
+  is_saline?: boolean;
+  water_source?: string;
+  warabandi_weekday?: number | null;
   current_cycle_id?: string | null;
   wheat_variety?: string | null;
   seed_company?: string | null;
   fertilizer_company?: string | null;
+  fertilizer_type?: string | null;
   sowing_date?: string | null;
   target_harvest_date?: string | null;
   cycle_status?: 'active' | 'not_started' | 'completed';
@@ -91,9 +100,15 @@ export interface StartCycleDTO {
   wheat_variety: string;
   seed_company: string;
   fertilizer_company: string;
+  fertilizer_type?: string;
   sowing_method?: string;
   sowing_date: string; // ISO YYYY-MM-DD
   target_harvest_date?: string;
+  soil_texture?: string;
+  soil_fertility?: string;
+  is_saline?: boolean;
+  water_source?: string;
+  warabandi_weekday?: number | null;
 }
 
 export interface FertilizerScheduleDTO {
@@ -183,6 +198,176 @@ export interface AdvisoryRuleDTO {
   critical_nutrient?: string;
   water_recommendation?: string;
   weed_management?: string;
+}
+
+export interface ActionWindowDayDTO {
+  day_index: number;
+  date: string;
+  label_en: string;
+  label_ur: string;
+  score: number;
+  feasible: boolean;
+  is_warabandi_day: boolean;
+  rain_mm: number;
+  wind_gust_kmh: number;
+  note: string;
+}
+
+export interface ActionWindowDTO {
+  window_status: 'OPTIMAL_TODAY' | 'WAIT_FOR_BETTER_WINDOW' | 'NO_SAFE_WINDOW_7D' | string;
+  best_day_index: number | null;
+  best_date: string | null;
+  best_label_en: string;
+  best_label_ur: string;
+  daily_scores: ActionWindowDayDTO[];
+}
+
+export interface DomainDecisionDTO {
+  domain: string;
+  rule_id: string;
+  precedence_tier: number;
+  action_code: string;
+  severity: 'critical' | 'high' | 'normal' | 'low' | string;
+  title_en: string;
+  title_ur: string;
+  advice_en: string;
+  advice_ur: string;
+  citation: string;
+  confidence: 'sourced' | 'heuristic' | string;
+  optimal_window?: ActionWindowDTO | null;
+}
+
+export interface FertilizerBagItemDTO {
+  product_key: string;
+  name_en: string;
+  name_ur: string;
+  bags_per_acre: number;
+  total_bags: number;
+  unit_price_pkr: number;
+  subtotal_pkr: number;
+}
+
+export interface FertilizerPlanDTO {
+  method: string;
+  soil_fertility: string;
+  fertilizer_type: string;
+  fertilizer_type_label_en: string;
+  fertilizer_type_label_ur: string;
+  brand_resolved: string;
+  area_acres: number;
+  prices_as_of: string;
+  target_npk_kg_per_acre: { n: number; p2o5: number; k2o: number };
+  delivered_npk_kg_per_acre: { n: number; p2o5: number; k2o: number };
+  bags_summary: FertilizerBagItemDTO[];
+  estimated_cost_per_acre_pkr: number;
+  estimated_total_cost_pkr: number;
+  zinc_recommended: boolean;
+  zinc_kg_per_acre: number;
+  zinc_grade_pct: number;
+  step_by_step_en: string[];
+  step_by_step_ur: string[];
+  warnings_en: string[];
+  warnings_ur: string[];
+  confidence: string;
+  citation: string;
+}
+
+export interface RuleTraceItemDTO {
+  rule_id: string;
+  domain: string;
+  precedence_tier: number;
+  tier_label: string;
+  action_code: string;
+  status: 'APPLIED' | 'OVERRIDDEN_BY_HIGHER_TIER' | string;
+  confidence: 'sourced' | 'heuristic' | string;
+  citation: string;
+  summary_en: string;
+  summary_ur: string;
+}
+
+export interface AgronomicDecisionDTO {
+  ruleset_version: string;
+  as_of_date: string;
+  effective_stage_index: number;
+  effective_stage_name_en: string;
+  effective_stage_name_ur: string;
+  stage_fusion: {
+    effective_stage_index: number;
+    gdd_expected_stage: number;
+    stage_source: string;
+    rescan_prompted: boolean;
+    phenology_drift: boolean;
+    fusion_note_en: string;
+    fusion_note_ur: string;
+  };
+  weather_source: 'live_open_meteo' | 'override' | 'unavailable' | string;
+  weather_windows_available: boolean;
+  degraded_notice_en?: string | null;
+  degraded_notice_ur?: string | null;
+  input_context: Record<string, any>;
+  computed_indices: {
+    gdd_base0: number;
+    gdd_partial_estimate: boolean;
+    kc_today: number;
+    et0_mm_day: number;
+    etc_mm_day: number;
+    taw_mm: number;
+    raw_threshold_mm: number;
+    soil_depletion_mm: number;
+    water_balance_active: boolean;
+    moisture_stress_index: number;
+    vpd_kpa: number | null;
+    rain_48h_mm: number;
+    rain_72h_mm: number;
+    max_temp_48h_c: number | null;
+    max_gust_48h_kmh: number;
+    lodging_block_kmh: number;
+    lodging_risk_index: number;
+    rust_wet_hours_48h: number;
+    rust_risk_index: number;
+    heat_stress_index: number;
+  };
+  irrigation: DomainDecisionDTO;
+  fertilizer: DomainDecisionDTO;
+  protection: DomainDecisionDTO;
+  harvest: DomainDecisionDTO;
+  fertilizer_plan: FertilizerPlanDTO;
+  decision_trace: RuleTraceItemDTO[];
+  audio_script_en: string;
+  audio_script_ur: string;
+  input_hash: string;
+  output_hash: string;
+  computed_at: string;
+}
+
+export interface DecisionEvaluatePayloadDTO {
+  as_of_date?: string;
+  stage_index?: number;
+  das?: number;
+  wheat_variety: string;
+  soil_texture: string;
+  soil_fertility: string;
+  is_saline: boolean;
+  fertilizer_type: string;
+  fertilizer_company: string;
+  sowing_method: string;
+  area_acres: number;
+  water_source?: string;
+  warabandi_weekday?: number | null;
+  applied_splits?: number[];
+  observed_aphids_per_tiller?: number;
+  weather_override?: {
+    simulate_weather_unavailable?: boolean;
+    temperature_c?: number;
+    temp_max_c?: number;
+    temp_min_c?: number;
+    humidity_pct?: number;
+    wind_speed_kmh?: number;
+    wind_gust_kmh?: number;
+    rain_48h_mm?: number;
+    rain_72h_mm?: number;
+    rust_wet_hours_48h?: number;
+  };
 }
 
 // ==========================================
@@ -683,9 +868,15 @@ class ApiClient {
         wheat_variety: cycle.wheat_variety,
         seed_company: cycle.seed_company,
         fertilizer_company: cycle.fertilizer_company,
+        fertilizer_type: cycle.fertilizer_type,
         sowing_method: cycle.sowing_method || 'Drill Sowing',
         sowing_date: cycle.sowing_date,
         target_harvest_date: cycle.target_harvest_date,
+        soil_texture: cycle.soil_texture,
+        soil_fertility: cycle.soil_fertility,
+        is_saline: cycle.is_saline,
+        water_source: cycle.water_source,
+        warabandi_weekday: cycle.warabandi_weekday,
       }),
     });
   }
@@ -798,6 +989,19 @@ class ApiClient {
 
   async getAdvisoryRule(stageIndex: number): Promise<AdvisoryRuleDTO> {
         return this.request<AdvisoryRuleDTO>(`/advisory/rules/${stageIndex}`);
+      }
+
+  async getFieldDecision(fieldId: string): Promise<AgronomicDecisionDTO> {
+        return this.request<AgronomicDecisionDTO>(`/advisory/decision/${fieldId}`, {
+          silent404: true,
+        });
+      }
+
+  async evaluateDecision(payload: DecisionEvaluatePayloadDTO): Promise<AgronomicDecisionDTO> {
+        return this.request<AgronomicDecisionDTO>('/advisory/evaluate', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
       }
 
   // --- Peer Showcase Endpoints ---

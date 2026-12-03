@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
+  Switch,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -82,6 +83,26 @@ const SOWING_METHODS = [
   { id: 'bed', label: 'Raised Bed Planter', labelUrdu: 'بیڈ پلانٹر پر کاشت' },
 ];
 
+const FERTILIZER_TYPES = [
+  { key: 'dap_urea', labelEn: 'DAP + Urea', labelUr: 'ڈی اے پی + یوریا' },
+  { key: 'nitrophos_can', labelEn: 'Nitrophos + CAN', labelUr: 'نائٹروفاس + کین' },
+  { key: 'ssp_urea', labelEn: 'SSP + Urea', labelUr: 'ایس ایس پی + یوریا' },
+  { key: 'organic_urea', labelEn: 'Organic/FYM + Urea', labelUr: 'دیسی کھاد + یوریا' },
+];
+
+const SOIL_TEXTURES = ['Sandy Loam', 'Loam', 'Clay Loam', 'Clay'];
+const SOIL_FERTILITIES = [
+  { key: 'poor', labelEn: 'Poor', labelUr: 'کمزور' },
+  { key: 'medium', labelEn: 'Medium', labelUr: 'درمیانی' },
+  { key: 'fertile', labelEn: 'Fertile', labelUr: 'زرخیز' },
+];
+const WATER_SOURCES = [
+  { key: 'canal', labelEn: 'Canal (Warabandi)', labelUr: 'نہری (وارابندی)' },
+  { key: 'tubewell', labelEn: 'Tube Well', labelUr: 'ٹیوب ویل' },
+  { key: 'both', labelEn: 'Canal + Tube Well', labelUr: 'نہری + ٹیوب ویل' },
+];
+const WEEKDAYS_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
 export function StartCycleModal({ visible, field, onClose, onSuccess }: StartCycleModalProps) {
   const insets = useSafeAreaInsets();
   const { startCropCycle, language, fontMultiplier, t } = useApp();
@@ -92,6 +113,12 @@ export function StartCycleModal({ visible, field, onClose, onSuccess }: StartCyc
 
   const [selectedSeedCompany, setSelectedSeedCompany] = useState('Punjab Seed Corporation (PSC)');
   const [selectedFertilizerCompany, setSelectedFertilizerCompany] = useState('FFC (Fauji Fertilizer Company)');
+  const [selectedFertilizerType, setSelectedFertilizerType] = useState('dap_urea');
+  const [selectedSoilTexture, setSelectedSoilTexture] = useState('Clay Loam');
+  const [selectedSoilFertility, setSelectedSoilFertility] = useState('medium');
+  const [isSalineSoil, setIsSalineSoil] = useState(false);
+  const [selectedWaterSource, setSelectedWaterSource] = useState('canal');
+  const [warabandiWeekday, setWarabandiWeekday] = useState<number | null>(null);
   const [sowingDate, setSowingDate] = useState(() => getTodayFormatted());
   const [sowingMethod, setSowingMethod] = useState('Drill Sowing (9 inch)');
   const [targetYield, setTargetYield] = useState('55');
@@ -129,8 +156,14 @@ export function StartCycleModal({ visible, field, onClose, onSuccess }: StartCyc
         wheat_variety: varietyToUse,
         seed_company: selectedSeedCompany,
         fertilizer_company: selectedFertilizerCompany,
+        fertilizer_type: selectedFertilizerType,
         sowing_date: isoSowingDate,
         sowing_method: sowingMethod,
+        soil_texture: selectedSoilTexture,
+        soil_fertility: selectedSoilFertility,
+        is_saline: isSalineSoil,
+        water_source: selectedWaterSource,
+        warabandi_weekday: selectedWaterSource === 'canal' ? warabandiWeekday : null,
       });
 
       startCropCycle({
@@ -333,12 +366,139 @@ export function StartCycleModal({ visible, field, onClose, onSuccess }: StartCyc
                   );
                 })}
               </View>
+
+              <Text style={[styles.inputSubLabel, { marginTop: 12 }]}>
+                {language === 'ur' ? 'کھاد کی قسم / کیمسٹری (Fertilizer Type):' : 'Fertilizer Chemistry (for Exact Bag Calculation):'}
+              </Text>
+              <View style={styles.chipsRow}>
+                {FERTILIZER_TYPES.map((ft) => {
+                  const isSelected = selectedFertilizerType === ft.key;
+                  return (
+                    <TouchableOpacity
+                      key={ft.key}
+                      onPress={() => setSelectedFertilizerType(ft.key)}
+                      style={[styles.methodChip, isSelected && styles.methodChipSelected]}
+                      activeOpacity={0.8}>
+                      <Text style={[styles.methodChipText, isSelected && styles.methodChipTextSelected]}>
+                        {language === 'ur' ? ft.labelUr : ft.labelEn}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
             </View>
 
-            {/* 4. Sowing Date & Method */}
+            {/* 3B. Soil Profile & Water Supply */}
             <View style={styles.section}>
               <Text style={[styles.sectionTitle, { fontSize: 13 * fontMultiplier }]}>
-                {language === 'ur' ? '4. بوائی کی تاریخ اور طریقہ:' : '4. SOWING DATE & METHOD:'}
+                {language === 'ur' ? '4. زمین کی قسم، زرخیزی اور پانی کا ذریعہ:' : '4. SOIL PROFILE & WATER SUPPLY:'}
+              </Text>
+              <Text style={styles.inputSubLabel}>
+                {language === 'ur' ? 'زمین کی ساخت (Soil Texture)' : 'Soil Texture'}
+              </Text>
+              <View style={styles.chipsRow}>
+                {SOIL_TEXTURES.map((tex) => {
+                  const isSelected = selectedSoilTexture === tex;
+                  return (
+                    <TouchableOpacity
+                      key={tex}
+                      onPress={() => setSelectedSoilTexture(tex)}
+                      style={[styles.companyChip, isSelected && styles.companyChipSelected]}
+                      activeOpacity={0.8}>
+                      <Text style={[styles.companyChipText, isSelected && styles.companyChipTextSelected]}>
+                        {tex}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <Text style={[styles.inputSubLabel, { marginTop: 10 }]}>
+                {language === 'ur' ? 'زمین کی زرخیزی (Soil Fertility)' : 'Soil Fertility Tier'}
+              </Text>
+              <View style={styles.chipsRow}>
+                {SOIL_FERTILITIES.map((sf) => {
+                  const isSelected = selectedSoilFertility === sf.key;
+                  return (
+                    <TouchableOpacity
+                      key={sf.key}
+                      onPress={() => setSelectedSoilFertility(sf.key)}
+                      style={[styles.methodChip, isSelected && styles.methodChipSelected]}
+                      activeOpacity={0.8}>
+                      <Text style={[styles.methodChipText, isSelected && styles.methodChipTextSelected]}>
+                        {language === 'ur' ? sf.labelUr : sf.labelEn}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, paddingVertical: 6, paddingHorizontal: 10, backgroundColor: '#F8FAFC', borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                <View style={{ flex: 1, marginRight: 8 }}>
+                  <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#0F172A' }}>
+                    {language === 'ur' ? 'کلراٹھی / کھاری زمین (Saline Soil)' : 'Saline / Alkaline Soil'}
+                  </Text>
+                  <Text style={{ fontSize: 11, color: '#64748B' }}>
+                    {language === 'ur' ? 'زنک سلفیٹ اور اضافی لیچنگ شامل کریں' : 'Adds Zinc Sulphate (6 kg/ac) & +15% leaching guidance'}
+                  </Text>
+                </View>
+                <Switch
+                  value={isSalineSoil}
+                  onValueChange={setIsSalineSoil}
+                  trackColor={{ false: '#CBD5E1', true: '#86EFAC' }}
+                  thumbColor={isSalineSoil ? '#16A34A' : '#F8FAFC'}
+                />
+              </View>
+
+              <Text style={[styles.inputSubLabel, { marginTop: 10 }]}>
+                {language === 'ur' ? 'آبپاشی کا ذریعہ (Water Source)' : 'Water Supply & Canal Turn'}
+              </Text>
+              <View style={styles.chipsRow}>
+                {WATER_SOURCES.map((ws) => {
+                  const isSelected = selectedWaterSource === ws.key;
+                  return (
+                    <TouchableOpacity
+                      key={ws.key}
+                      onPress={() => setSelectedWaterSource(ws.key)}
+                      style={[styles.methodChip, isSelected && styles.methodChipSelected]}
+                      activeOpacity={0.8}>
+                      <Text style={[styles.methodChipText, isSelected && styles.methodChipTextSelected]}>
+                        {language === 'ur' ? ws.labelUr : ws.labelEn}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {selectedWaterSource === 'canal' && (
+                <View style={{ marginTop: 8 }}>
+                  <Text style={styles.inputSubLabel}>
+                    {language === 'ur' ? 'وارابندی کا دن (اختیاری)' : 'Warabandi Turn Day (Optional)'}
+                  </Text>
+                  <View style={styles.chipsRow}>
+                    {WEEKDAYS_SHORT.map((wd, idx) => {
+                      const active = warabandiWeekday === idx;
+                      return (
+                        <TouchableOpacity
+                          key={wd}
+                          onPress={() => setWarabandiWeekday(active ? null : idx)}
+                          style={[styles.companyChip, active && styles.companyChipSelected]}
+                          activeOpacity={0.8}>
+                          <Text style={[styles.companyChipText, active && styles.companyChipTextSelected]}>
+                            {wd}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
+            </View>
+
+            {/* 5. Sowing Date & Method */}
+            <View style={styles.section}>
+              <Text style={[styles.sectionTitle, { fontSize: 13 * fontMultiplier }]}>
+                {language === 'ur' ? '5. بوائی کی تاریخ اور طریقہ:' : '5. SOWING DATE & METHOD:'}
               </Text>
               <View style={styles.inlineInputs}>
                 <View style={{ flex: 1, marginRight: 10 }}>

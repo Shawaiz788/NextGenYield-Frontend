@@ -9,6 +9,7 @@ import {
 } from '@/services/api-client';
 import { logger } from '@/services/logger';
 import { FIELD_QUERY_KEYS } from './use-fields';
+import { ADVISORY_QUERY_KEYS } from './use-advisory';
 
 export const CYCLE_QUERY_KEYS = {
   detail: (id: string) => ['cropCycle', id] as const,
@@ -72,6 +73,7 @@ export function useStartCropCycleMutation() {
       queryClient.invalidateQueries({ queryKey: CYCLE_QUERY_KEYS.detail(newCycle.cycle_id) });
       queryClient.invalidateQueries({ queryKey: FIELD_QUERY_KEYS.all });
       queryClient.invalidateQueries({ queryKey: FIELD_QUERY_KEYS.detail(newCycle.field_id) });
+      queryClient.invalidateQueries({ queryKey: ADVISORY_QUERY_KEYS.decision(newCycle.field_id) });
     },
     onError: (err) => {
       logger.warn('Failed to start crop cycle:', err.message);
@@ -97,6 +99,7 @@ export function useApplyFertilizerMutation(fieldId?: string, cycleId?: string) {
       }
       if (fieldId) {
         queryClient.invalidateQueries({ queryKey: CYCLE_QUERY_KEYS.activeByField(fieldId) });
+        queryClient.invalidateQueries({ queryKey: ADVISORY_QUERY_KEYS.decision(fieldId) });
       }
     },
     onError: (err) => {
@@ -123,6 +126,7 @@ export function useCompleteIrrigationMutation(fieldId?: string, cycleId?: string
       }
       if (fieldId) {
         queryClient.invalidateQueries({ queryKey: CYCLE_QUERY_KEYS.activeByField(fieldId) });
+        queryClient.invalidateQueries({ queryKey: ADVISORY_QUERY_KEYS.decision(fieldId) });
       }
     },
     onError: (err) => {

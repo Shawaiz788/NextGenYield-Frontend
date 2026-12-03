@@ -19,13 +19,15 @@ import { StartCycleModal } from '@/components/start-cycle-modal';
 import { DashboardFieldsSkeleton } from '@/components/skeleton-loader';
 import { useFieldsQuery } from '@/hooks/use-fields';
 import { useActiveCropCycleQuery } from '@/hooks/use-crop-cycles';
-import { useAdvisoryRulesQuery } from '@/hooks/use-advisory';
+import { useAdvisoryRulesQuery, useFieldDecisionQuery } from '@/hooks/use-advisory';
+import { formatCachedStaleLabel } from '@/services/decision-cache';
 import { useObservationsQuery } from '@/hooks/use-observations';
 import { useUserLocation } from '@/hooks/use-user-location';
 import { useFieldWeatherQuery } from '@/hooks/use-field-weather';
 import { BackendReachabilityBanner } from '@/components/backend-reachability-banner';
 import { SoilPrepGuideModal } from '@/components/soil-prep-guide';
 import { FarmTeamModal } from '@/components/farm-team-manager';
+import { WhatIfSimulatorModal } from '@/components/what-if-simulator-modal';
 
 
 export default function DashboardScreen() {
@@ -48,6 +50,9 @@ export default function DashboardScreen() {
   const [isStartCycleOpen, setIsStartCycleOpen] = useState(false);
   const [isSoilPrepOpen, setIsSoilPrepOpen] = useState(false);
   const [isTeamModalOpen, setIsTeamModalOpen] = useState(false);
+  const [isWhatIfOpen, setIsWhatIfOpen] = useState(false);
+  const [isTraceExpanded, setIsTraceExpanded] = useState(false);
+  const [dismissedDecisionBanner, setDismissedDecisionBanner] = useState(false);
   const [inspectedStageIndex, setInspectedStageIndex] = useState<number | null>(null);
 
   const handleStartCyclePress = () => {
@@ -124,6 +129,15 @@ export default function DashboardScreen() {
   const { data: cycleObservations } = useObservationsQuery(activeCycle?.cycle_id);
 
   const isCycleActive = Boolean((activeCycle && activeCycle.is_active) || selectedField?.cycleStatus === 'active');
+  const {
+    decision: liveDecision,
+    isServingCache: isDecisionCached,
+    cachedAt: decisionCachedAt,
+    isError: isDecisionError,
+    error: decisionError,
+    refetch: refetchDecision,
+  } = useFieldDecisionQuery(selectedField?.id, isFieldDemarcated && isCycleActive);
+  const useLiveEngineCard = Boolean(liveDecision && inspectedStageIndex === null);
 
   const timelineObservations = React.useMemo(() => {
     if (cycleObservations && cycleObservations.length > 0) {
@@ -698,43 +712,89 @@ export default function DashboardScreen() {
               </Text>
             </View>
 
-            {/* Voice Audio Readout Button */}
-            <TouchableOpacity
-              onPress={() => {
-                const isUrdu = language === 'ur';
-                const stageTitle = stageNames[displayedStageIndex] || 'Wheat';
+            {/* Voice Audio & What-If Simulator Buttons */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <TouchableOpacity
+                onPress={() => setIsWhatIfOpen(true)}
+                style={styles.whatIfHeaderBtn}
+                activeOpacity={0.8}>
+                <Ionicons name="flask-outline" size={14} color="#0284C7" />
+                <Text style={styles.whatIfHeaderBtnText}>
+                  {language === 'ur' ? 'سمیولیٹر' : 'What-If'}
+                </Text>
+              </TouchableOpacity>
 
-                const irrigationText = isUrdu
-                  ? (activeStageRule?.irrigation_advice_ur || activeStageRule?.water_recommendation || selectedField.advisory.irrigationGuidance)
-                  : (activeStageRule?.irrigation_advice_en || activeStageRule?.water_recommendation || selectedField.advisory.irrigationGuidance);
-
-                const fertilizerText = isUrdu
-                  ? (activeStageRule?.nutrient_advice_ur || selectedField.advisory.nutrientGuidance)
-                  : (activeStageRule?.nutrient_advice_en || (activeStageRule?.critical_nutrient && activeStageRule?.critical_nutrient !== 'undefined' ? `${activeStageRule.critical_nutrient} — ${activeStageRule.primary_action}` : null) || selectedField.advisory.nutrientGuidance);
-
-                const diseaseAlert = activeStageRule?.risk_alerts?.[0];
-                const diseaseText = diseaseAlert
-                  ? (typeof diseaseAlert === 'string' ? diseaseAlert : (diseaseAlert.desc || diseaseAlert.title))
-                  : (selectedField.advisory.riskAlerts?.[0] || 'Inspect leaves for early rust spots.');
-
-                const fullSpeech = isUrdu
-                  ? (activeStageRule?.audio_script_ur || `فصل کا مرحلہ: ${stageTitle}۔ آبپاشی کی رہنمائی: ${irrigationText}۔ کھاد کا مشورہ: ${fertilizerText}۔ بیماری سے بچاؤ: ${diseaseText}`)
-                  : `Current growth stage: ${stageTitle}. Water advice: ${irrigationText}. Fertilizer advice: ${fertilizerText}. Disease watch: ${diseaseText}`;
-
-                playAudio('dashboard_advice', fullSpeech);
-              }}
-              style={[styles.voiceButton, isAudioActive && styles.voiceButtonActive]}
-              activeOpacity={0.8}>
-              <Ionicons
-                name={isAudioActive ? 'volume-high' : 'volume-medium-outline'}
-                size={16}
-                color={isAudioActive ? '#FFFFFF' : '#15803D'}
-              />
-              <Text style={[styles.voiceButtonText, isAudioActive && styles.voiceButtonTextActive]}>
-                {isAudioActive ? t.stop : (language === 'ur' ? 'سنیں (آواز)' : 'Listen')}
-              </Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  const isUrdu = language === 'ur';
+                  if (useLiveEngineCard && liveDecision) {
+                    playAudio('dashboard_advice', isUrdu ? liveDecision.audio_script_ur : liveDecision.audio_script_en);
+                    return;
+                  }
+                  const stageTitle = stageNames[displayedStageIndex] || 'Wheat';
+                  const irrigationText = isUrdu
+                    ? (activeStageRule?.irrigation_advice_ur || activeStageRule?.water_recommendation || selectedField.advisory.irrigationGuidance)
+                    : (activeStageRule?.irrigation_advice_en || activeStageRule?.water_recommendation || selectedField.advisory.irrigationGuidance);
+                  const fertilizerText = isUrdu
+                    ? (activeStageRule?.nutrient_advice_ur || selectedField.advisory.nutrientGuidance)
+                    : (activeStageRule?.nutrient_advice_en || (activeStageRule?.critical_nutrient && activeStageRule?.critical_nutrient !== 'undefined' ? `${activeStageRule.critical_nutrient} — ${activeStageRule.primary_action}` : null) || selectedField.advisory.nutrientGuidance);
+                  const diseaseAlert = activeStageRule?.risk_alerts?.[0];
+                  const diseaseText = diseaseAlert
+                    ? (typeof diseaseAlert === 'string' ? diseaseAlert : (diseaseAlert.desc || diseaseAlert.title))
+                    : (selectedField.advisory.riskAlerts?.[0] || 'Inspect leaves for early rust spots.');
+                  const fullSpeech = isUrdu
+                    ? (activeStageRule?.audio_script_ur || `فصل کا مرحلہ: ${stageTitle}۔ آبپاشی کی رہنمائی: ${irrigationText}۔ کھاد کا مشورہ: ${fertilizerText}۔ بیماری سے بچاؤ: ${diseaseText}`)
+                    : `Current growth stage: ${stageTitle}. Water advice: ${irrigationText}. Fertilizer advice: ${fertilizerText}. Disease watch: ${diseaseText}`;
+                  playAudio('dashboard_advice', fullSpeech);
+                }}
+                style={[styles.voiceButton, isAudioActive && styles.voiceButtonActive]}
+                activeOpacity={0.8}>
+                <Ionicons
+                  name={isAudioActive ? 'volume-high' : 'volume-medium-outline'}
+                  size={16}
+                  color={isAudioActive ? '#FFFFFF' : '#15803D'}
+                />
+                <Text style={[styles.voiceButtonText, isAudioActive && styles.voiceButtonTextActive]}>
+                  {isAudioActive ? t.stop : (language === 'ur' ? 'سنیں' : 'Listen')}
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
+
+          {/* Offline Cached Decision / Degraded Weather Notices (Report UC-6 & §4.4.2) */}
+          {isDecisionCached && decisionCachedAt && (
+            <View style={styles.cachedStalePill}>
+              <Ionicons name="time-outline" size={14} color="#B45309" />
+              <Text style={styles.cachedStaleText}>
+                {formatCachedStaleLabel(decisionCachedAt, language === 'ur')}
+              </Text>
+            </View>
+          )}
+          {isDecisionError && !dismissedDecisionBanner && (
+            <View style={{ marginBottom: 10 }}>
+              <BackendReachabilityBanner
+                isUrdu={language === 'ur'}
+                error={decisionError}
+                onRetry={() => refetchDecision()}
+                style={{ marginHorizontal: 0, marginVertical: 4 }}
+              />
+              {isDecisionCached && (
+                <TouchableOpacity onPress={() => setDismissedDecisionBanner(true)} style={{ alignSelf: 'flex-end', paddingVertical: 4 }}>
+                  <Text style={{ fontSize: 11.5, fontFamily: FontFamily.bold, color: '#16A34A' }}>
+                    {language === 'ur' ? 'آف لائن محفوظ مشورے کے ساتھ جاری رکھیں' : 'Continue Offline with Cached Advice'}
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+          {useLiveEngineCard && liveDecision?.degraded_notice_en && (
+            <View style={styles.degradedNoticeBox}>
+              <Ionicons name="cloud-offline-outline" size={15} color="#B45309" />
+              <Text style={styles.degradedNoticeText}>
+                {language === 'ur' ? liveDecision.degraded_notice_ur : liveDecision.degraded_notice_en}
+              </Text>
+            </View>
+          )}
 
           <View style={styles.adviceList}>
             {/* 1. Irrigation Advice Card */}
@@ -745,16 +805,36 @@ export default function DashboardScreen() {
                 </View>
                 <View style={{ flex: 1, marginLeft: 10 }}>
                   <View style={styles.priorityBadgeBlue}>
-                    <Text style={styles.priorityTextBlue}>CRITICAL WATERING WINDOW</Text>
+                    <Text style={styles.priorityTextBlue}>
+                      {useLiveEngineCard && liveDecision
+                        ? liveDecision.irrigation.action_code.replace(/_/g, ' ')
+                        : 'CRITICAL WATERING WINDOW'}
+                    </Text>
                   </View>
-                  <Text style={[styles.adviceTitle, { fontSize: 15 * fontMultiplier }]}>{t.irrigation}</Text>
+                  <Text style={[styles.adviceTitle, { fontSize: 15 * fontMultiplier }]}>
+                    {useLiveEngineCard && liveDecision
+                      ? (language === 'ur' ? liveDecision.irrigation.title_ur : liveDecision.irrigation.title_en)
+                      : t.irrigation}
+                  </Text>
                 </View>
               </View>
               <Text style={[styles.adviceBody, { fontSize: 13 * fontMultiplier, lineHeight: 19 * fontMultiplier }]}>
-                {language === 'ur'
-                  ? (activeStageRule?.irrigation_advice_ur || activeStageRule?.water_recommendation || selectedField.advisory.irrigationGuidance)
-                  : (activeStageRule?.irrigation_advice_en || activeStageRule?.water_recommendation || selectedField.advisory.irrigationGuidance)}
+                {useLiveEngineCard && liveDecision
+                  ? (language === 'ur' ? liveDecision.irrigation.advice_ur : liveDecision.irrigation.advice_en)
+                  : (language === 'ur'
+                    ? (activeStageRule?.irrigation_advice_ur || activeStageRule?.water_recommendation || selectedField.advisory.irrigationGuidance)
+                    : (activeStageRule?.irrigation_advice_en || activeStageRule?.water_recommendation || selectedField.advisory.irrigationGuidance))}
               </Text>
+              {useLiveEngineCard && liveDecision?.irrigation.optimal_window && (
+                <View style={styles.windowPillRow}>
+                  <Ionicons name="calendar-outline" size={13} color="#0284C7" />
+                  <Text style={styles.windowPillText}>
+                    {language === 'ur'
+                      ? `بہترین دن: ${liveDecision.irrigation.optimal_window.best_label_ur}`
+                      : `Best 7-Day Window: ${liveDecision.irrigation.optimal_window.best_label_en}`}
+                  </Text>
+                </View>
+              )}
             </View>
 
             {/* 2. Fertilizer Advice Card */}
@@ -765,19 +845,41 @@ export default function DashboardScreen() {
                 </View>
                 <View style={{ flex: 1, marginLeft: 10 }}>
                   <View style={styles.priorityBadgeGreen}>
-                    <Text style={styles.priorityTextGreen}>NUTRIENT MANAGEMENT</Text>
+                    <Text style={styles.priorityTextGreen}>
+                      {useLiveEngineCard && liveDecision
+                        ? liveDecision.fertilizer.action_code.replace(/_/g, ' ')
+                        : 'NUTRIENT MANAGEMENT'}
+                    </Text>
                   </View>
-                  <Text style={[styles.adviceTitle, { fontSize: 15 * fontMultiplier }]}>{t.fertilizer}</Text>
+                  <Text style={[styles.adviceTitle, { fontSize: 15 * fontMultiplier }]}>
+                    {useLiveEngineCard && liveDecision
+                      ? (language === 'ur' ? liveDecision.fertilizer.title_ur : liveDecision.fertilizer.title_en)
+                      : t.fertilizer}
+                  </Text>
                 </View>
               </View>
               <Text style={[styles.adviceBody, { fontSize: 13 * fontMultiplier, lineHeight: 19 * fontMultiplier }]}>
-                {language === 'ur'
-                  ? (activeStageRule?.nutrient_advice_ur || selectedField.advisory.nutrientGuidance)
-                  : (activeStageRule?.nutrient_advice_en || (activeStageRule?.critical_nutrient && activeStageRule?.critical_nutrient !== 'undefined' ? `${activeStageRule.critical_nutrient} — ${activeStageRule.primary_action}` : null) || selectedField.advisory.nutrientGuidance)}
+                {useLiveEngineCard && liveDecision
+                  ? (language === 'ur' ? liveDecision.fertilizer.advice_ur : liveDecision.fertilizer.advice_en)
+                  : (language === 'ur'
+                    ? (activeStageRule?.nutrient_advice_ur || selectedField.advisory.nutrientGuidance)
+                    : (activeStageRule?.nutrient_advice_en || (activeStageRule?.critical_nutrient && activeStageRule?.critical_nutrient !== 'undefined' ? `${activeStageRule.critical_nutrient} — ${activeStageRule.primary_action}` : null) || selectedField.advisory.nutrientGuidance))}
               </Text>
+              {useLiveEngineCard && liveDecision?.fertilizer_plan && (
+                <View style={styles.fertInlineSummary}>
+                  <Text style={styles.fertInlineSummaryText}>
+                    {liveDecision.fertilizer_plan.bags_summary
+                      .map((b) => `${b.bags_per_acre} ${b.name_en.split(' ')[0]}/ac (${b.total_bags} total)`)
+                      .join(' · ')}
+                  </Text>
+                  <Text style={styles.fertInlineCostText}>
+                    Est. PKR {Math.round(liveDecision.fertilizer_plan.estimated_total_cost_pkr).toLocaleString()} ({liveDecision.fertilizer_plan.area_acres} ac · prices {liveDecision.fertilizer_plan.prices_as_of})
+                  </Text>
+                </View>
+              )}
             </View>
 
-            {/* 3. Disease Alert Card */}
+            {/* 3. Disease / Protection Card */}
             <View style={styles.diseaseCard}>
               <View style={styles.adviceHeaderRow}>
                 <View style={styles.adviceIconWrapAmber}>
@@ -785,24 +887,78 @@ export default function DashboardScreen() {
                 </View>
                 <View style={{ flex: 1, marginLeft: 10 }}>
                   <View style={styles.priorityBadgeAmber}>
-                    <Text style={styles.priorityTextAmber}>ACTIVE SCOUTING ALERT</Text>
+                    <Text style={styles.priorityTextAmber}>
+                      {useLiveEngineCard && liveDecision
+                        ? liveDecision.protection.action_code.replace(/_/g, ' ')
+                        : 'ACTIVE SCOUTING ALERT'}
+                    </Text>
                   </View>
-                  <Text style={[styles.adviceTitle, { fontSize: 15 * fontMultiplier }]}>{t.diseaseWatch}</Text>
+                  <Text style={[styles.adviceTitle, { fontSize: 15 * fontMultiplier }]}>
+                    {useLiveEngineCard && liveDecision
+                      ? (language === 'ur' ? liveDecision.protection.title_ur : liveDecision.protection.title_en)
+                      : t.diseaseWatch}
+                  </Text>
                 </View>
               </View>
               <Text style={[styles.adviceBody, { fontSize: 13 * fontMultiplier, lineHeight: 19 * fontMultiplier }]}>
-                {(() => {
-                  const alertItem = activeStageRule?.risk_alerts?.[0];
-                  if (alertItem) {
-                    if (typeof alertItem === 'string') return alertItem;
-                    return alertItem.desc ? `${alertItem.title}: ${alertItem.desc}` : alertItem.title;
-                  }
-                  return language === 'ur'
-                    ? 'پتوں پر زرد کنگی (دھبے / پاؤڈر) کا معائنہ کریں اور صبح کی دھند میں روزانہ چیک کریں۔'
-                    : (selectedField.advisory.riskAlerts?.[0] || 'Inspect leaves for early rust spots.');
-                })()}
+                {useLiveEngineCard && liveDecision
+                  ? (language === 'ur' ? liveDecision.protection.advice_ur : liveDecision.protection.advice_en)
+                  : (() => {
+                      const alertItem = activeStageRule?.risk_alerts?.[0];
+                      if (alertItem) {
+                        if (typeof alertItem === 'string') return alertItem;
+                        return alertItem.desc ? `${alertItem.title}: ${alertItem.desc}` : alertItem.title;
+                      }
+                      return language === 'ur'
+                        ? 'پتوں پر زرد کنگی (دھبے / پاؤڈر) کا معائنہ کریں اور صبح کی دھند میں روزانہ چیک کریں۔'
+                        : (selectedField.advisory.riskAlerts?.[0] || 'Inspect leaves for early rust spots.');
+                    })()}
               </Text>
             </View>
+
+            {/* Collapsible "Why this recommendation?" Deterministic Rule Trace */}
+            {useLiveEngineCard && liveDecision && (
+              <View style={styles.traceContainer}>
+                <TouchableOpacity
+                  onPress={() => setIsTraceExpanded((v) => !v)}
+                  style={styles.traceToggleRow}
+                  activeOpacity={0.75}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Ionicons name="shield-checkmark-outline" size={16} color="#16A34A" />
+                    <Text style={styles.traceToggleText}>
+                      {language === 'ur'
+                        ? `یہ مشورہ کیوں؟ (${liveDecision.ruleset_version})`
+                        : `Why this recommendation? (${liveDecision.ruleset_version})`}
+                    </Text>
+                  </View>
+                  <Ionicons name={isTraceExpanded ? 'chevron-up' : 'chevron-down'} size={16} color="#475569" />
+                </TouchableOpacity>
+
+                {isTraceExpanded && (
+                  <View style={styles.traceBody}>
+                    <Text style={styles.traceMetricsLine}>
+                      GDD: {liveDecision.computed_indices.gdd_base0} · Kc: {liveDecision.computed_indices.kc_today} · ETc: {liveDecision.computed_indices.etc_mm_day} mm/d · VPD: {liveDecision.computed_indices.vpd_kpa ?? '--'} kPa · Gust: {liveDecision.computed_indices.max_gust_48h_kmh} km/h
+                    </Text>
+                    <Text style={styles.traceFusionNote}>
+                      {language === 'ur' ? liveDecision.stage_fusion.fusion_note_ur : liveDecision.stage_fusion.fusion_note_en}
+                    </Text>
+                    {liveDecision.decision_trace
+                      .filter((tr) => tr.status === 'APPLIED')
+                      .map((tr) => (
+                        <View key={tr.rule_id} style={styles.traceRuleRow}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                            <Text style={styles.traceRuleId}>{tr.rule_id} (T{tr.precedence_tier})</Text>
+                            <Text style={[styles.traceConfPill, tr.confidence === 'sourced' ? styles.traceConfSourced : styles.traceConfHeuristic]}>
+                              {tr.confidence.toUpperCase()}
+                            </Text>
+                          </View>
+                          <Text style={styles.traceRuleCitation}>{tr.citation}</Text>
+                        </View>
+                      ))}
+                  </View>
+                )}
+              </View>
+            )}
           </View>
         </View>
 
@@ -930,6 +1086,21 @@ export default function DashboardScreen() {
         visible={isTeamModalOpen}
         onClose={() => setIsTeamModalOpen(false)}
       />
+
+      {/* Interactive Deterministic What-If Scenario Simulator */}
+      {isWhatIfOpen && (
+        <WhatIfSimulatorModal
+          visible={isWhatIfOpen}
+          onClose={() => setIsWhatIfOpen(false)}
+          initialField={{
+            wheatVariety: selectedField?.wheatVariety,
+            soilTexture: selectedField?.soilTexture,
+            areaAcres: selectedField?.areaAcres,
+            currentStageIndex: activeStageIndex,
+            fertilizerCompany: selectedField?.fertilizerCompany,
+          }}
+        />
+      )}
     </SafeAreaView>
   );
 }
@@ -1920,5 +2091,162 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginLeft: 8,
+  },
+  whatIfHeaderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: Radius.full,
+  },
+  whatIfHeaderBtnText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 11.5,
+    color: '#0284C7',
+  },
+  cachedStalePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: Radius.sm,
+    marginBottom: 8,
+  },
+  cachedStaleText: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: 11.5,
+    color: '#B45309',
+  },
+  degradedNoticeBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    padding: 10,
+    borderRadius: Radius.md,
+    marginBottom: 10,
+  },
+  degradedNoticeText: {
+    flex: 1,
+    fontFamily: FontFamily.medium,
+    fontSize: 11.5,
+    color: '#92400E',
+    lineHeight: 16,
+  },
+  windowPillRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(2, 132, 199, 0.14)',
+  },
+  windowPillText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 11.5,
+    color: '#0369A1',
+  },
+  fertInlineSummary: {
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(22, 163, 74, 0.16)',
+    gap: 2,
+  },
+  fertInlineSummaryText: {
+    fontFamily: FontFamily.bold,
+    fontVariant: ['tabular-nums'],
+    fontSize: 11.5,
+    color: '#15803D',
+  },
+  fertInlineCostText: {
+    fontFamily: FontFamily.medium,
+    fontVariant: ['tabular-nums'],
+    fontSize: 11,
+    color: '#166534',
+  },
+  traceContainer: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
+  traceToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  traceToggleText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 12,
+    color: '#0F172A',
+  },
+  traceBody: {
+    paddingHorizontal: 12,
+    paddingBottom: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+    paddingTop: 8,
+    gap: 6,
+  },
+  traceMetricsLine: {
+    fontFamily: FontFamily.semiBold,
+    fontVariant: ['tabular-nums'],
+    fontSize: 11,
+    color: '#334155',
+  },
+  traceFusionNote: {
+    fontFamily: FontFamily.regular,
+    fontSize: 11.5,
+    color: '#475569',
+    lineHeight: 16,
+  },
+  traceRuleRow: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: Radius.sm,
+    padding: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 2,
+  },
+  traceRuleId: {
+    fontFamily: FontFamily.bold,
+    fontSize: 11,
+    color: '#0F172A',
+  },
+  traceConfPill: {
+    fontFamily: FontFamily.bold,
+    fontSize: 9.5,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    overflow: 'hidden',
+  },
+  traceConfSourced: {
+    backgroundColor: '#DCFCE7',
+    color: '#15803D',
+  },
+  traceConfHeuristic: {
+    backgroundColor: '#FEF3C7',
+    color: '#B45309',
+  },
+  traceRuleCitation: {
+    fontFamily: FontFamily.regular,
+    fontSize: 10.5,
+    color: '#64748B',
   },
 });
