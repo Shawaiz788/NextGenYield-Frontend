@@ -423,6 +423,8 @@ export function RealLeafletMap({
       });
     };
 
+    var hasFittedInitialBounds = false;
+
     window.updateFields = function(newFields) {
       fieldsData = newFields || [];
       Object.keys(polygonLayers).forEach(function(k) {
@@ -430,12 +432,15 @@ export function RealLeafletMap({
       });
       polygonLayers = {};
       renderFields();
-      if (currentSelectedFieldId) {
+      if (currentSelectedFieldId && polygonLayers[currentSelectedFieldId]) {
         window.highlightField(currentSelectedFieldId);
+        hasFittedInitialBounds = true;
+        return;
       }
       var keys = Object.keys(polygonLayers);
-      if (keys.length > 0) {
+      if (keys.length > 0 && !hasFittedInitialBounds) {
         window.fitAllBounds();
+        hasFittedInitialBounds = true;
       }
     };
 
@@ -533,8 +538,14 @@ export function RealLeafletMap({
     window.fitAllBounds = function() {
       var keys = Object.keys(polygonLayers);
       if (keys.length > 0) {
-        var group = L.featureGroup(keys.map(function(k) { return polygonLayers[k]; }));
-        map.fitBounds(group.getBounds().pad(0.12));
+        // Focus strictly on the user's own fields when present so community plots across Pakistan do not zoom out to the whole country
+        var myKeys = keys.filter(function(k) {
+          var f = fieldsData.find(function(item) { return item.id === k; });
+          return f && f.isMine !== false;
+        });
+        var targetKeys = myKeys.length > 0 ? myKeys : keys;
+        var group = L.featureGroup(targetKeys.map(function(k) { return polygonLayers[k]; }));
+        map.fitBounds(group.getBounds().pad(0.18), { maxZoom: 17 });
       } else {
         window.locateUser();
       }

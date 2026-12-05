@@ -55,6 +55,7 @@ export default function FarmMapScreen() {
   const [drawnCoords, setDrawnCoords] = useState<[number, number][]>([]);
   const [clearTrigger, setClearTrigger] = useState(0);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const myFieldsQuery = useFieldsQuery(false);
   const fieldsQuery = useFieldsQuery(true);
   const createFieldMutation = useCreateFieldMutation();
   const deleteFieldMutation = useDeleteFieldMutation();
@@ -62,16 +63,20 @@ export default function FarmMapScreen() {
   const [saveError, setSaveError] = useState<Error | null>(null);
 
   const liveMapFields = React.useMemo<MapFieldItem[]>(() => {
-    // Prefer fieldsQuery.data, fallback to context fields
-    const rawList = (fieldsQuery.data && fieldsQuery.data.length > 0)
-      ? fieldsQuery.data
-      : (fields.length > 0 ? fields : []);
+    // Prefer full community+mine query; while loading, fall back to already-cached myFieldsQuery (which has real boundary_geojson!)
+    const rawList =
+      fieldsQuery.data && fieldsQuery.data.length > 0
+        ? fieldsQuery.data
+        : myFieldsQuery.data && myFieldsQuery.data.length > 0
+          ? myFieldsQuery.data
+          : [];
 
     if (rawList.length === 0) {
-      return mapFields.filter((m) => m.isMine && !m.id.startsWith('field_0'));
+      return mapFields.filter((m) => m.isMine && !m.id.startsWith('field_0') && (m.coordinates?.length || 0) >= 3);
     }
 
-    return rawList.map((f: any, idx: number) => {
+    const mapped: MapFieldItem[] = [];
+    rawList.forEach((f: any, idx: number) => {
       const fieldId = f.field_id || f.id;
       const contextField = fields.find((cf) => cf.id === fieldId);
       const localMapField = mapFields.find((mf) => mf.id === fieldId);
@@ -83,17 +88,13 @@ export default function FarmMapScreen() {
         }
       } catch (_) { }
 
-      if (coords.length === 0 && localMapField?.coordinates) {
+      if (coords.length === 0 && localMapField?.coordinates && localMapField.coordinates.length >= 3) {
         coords = localMapField.coordinates;
       }
-      if (coords.length === 0 && contextField?.coordinates) {
-        const { latitude, longitude } = contextField.coordinates;
-        coords = [
-          [latitude - 0.0015, longitude - 0.0015],
-          [latitude + 0.0015, longitude - 0.0015],
-          [latitude + 0.0015, longitude + 0.0015],
-          [latitude - 0.0015, longitude + 0.0015],
-        ];
+
+      // Never synthesize fake placeholder square blocks when real polygon coordinates are not yet available
+      if (coords.length < 3) {
+        return;
       }
 
       const isMine = f.is_mine !== undefined ? Boolean(f.is_mine) : true;
@@ -103,7 +104,7 @@ export default function FarmMapScreen() {
       const stageName = isCycleActive ? stageInfo.name : 'Fallow';
       const color = isCycleActive ? stageInfo.color : (isMine ? '#64748B' : '#2563EB');
 
-      return {
+      mapped.push({
         id: fieldId,
         code: f.field_code || contextField?.code || ("PK-FSD-0" + (idx + 1)),
         name: f.field_name || contextField?.displayName || ('Field ' + (idx + 1)),
@@ -119,10 +120,12 @@ export default function FarmMapScreen() {
         ownerId: f.owner_id || f.user_id,
         shapeType: (f.shape_type as any) || (contextField as any)?.shapeType || 'polygon',
         cycleStatus: isCycleActive ? 'active' : 'not_started',
-        coordinates: coords.length >= 3 ? coords : undefined,
-      };
+        coordinates: coords,
+      });
     });
-  }, [fieldsQuery.data, fields, mapFields]);
+
+    return mapped;
+  }, [fieldsQuery.data, myFieldsQuery.data, fields, mapFields]);
 
   // Auto-focus field when navigated with route parameter (e.g. from UserProfileModal)
   React.useEffect(() => {
