@@ -180,8 +180,11 @@ CREATE TABLE farm_employees (
     employee_name VARCHAR(60) NOT NULL,
     employee_phone VARCHAR(20) NOT NULL,
     role VARCHAR(30) NOT NULL DEFAULT 'farmhand', -- farmhand, operator, agronomist, manager
-    status VARCHAR(20) NOT NULL DEFAULT 'active', -- active, invited, suspended
+    status VARCHAR(20) NOT NULL DEFAULT 'invited', -- invited, active, rejected, suspended
     access_all_fields BOOLEAN NOT NULL DEFAULT FALSE,
+    invitation_message TEXT,
+    invited_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    responded_at TIMESTAMP,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX idx_farm_employees_owner ON farm_employees(owner_id);

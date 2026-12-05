@@ -22,6 +22,7 @@ import { FontFamily, Spacing, Radius, CardStyle, PrimaryButtonShadow, MetricNumb
 import { AccessibilityControls } from '@/components/accessibility-bar';
 import { FarmTeamModal } from '@/components/farm-team-manager';
 import { SoilPrepGuideModal } from '@/components/soil-prep-guide';
+import { useMyInvitationsQuery } from '@/hooks/use-employees';
 
 export default function ProfileScreen() {
   const {
@@ -40,7 +41,14 @@ export default function ProfileScreen() {
   const [locationPermission, setLocationPermission] = useState<boolean>(false);
   const [mediaLibraryPermission, setMediaLibraryPermission] = useState<boolean>(false);
   const [isTeamModalOpen, setIsTeamModalOpen] = useState<boolean>(false);
+  const [teamModalTab, setTeamModalTab] = useState<'team' | 'invitations'>('team');
   const [isSoilPrepOpen, setIsSoilPrepOpen] = useState<boolean>(false);
+
+  const { data: myInvitations } = useMyInvitationsQuery(true);
+  const pendingInvitationsCount = React.useMemo(
+    () => (myInvitations || []).filter((inv) => inv.status === 'invited').length,
+    [myInvitations]
+  );
 
   const isUrdu = language === 'ur';
 
@@ -359,7 +367,10 @@ export default function ProfileScreen() {
           {/* Farm Team Row */}
           <TouchableOpacity
             style={styles.settingItemRow}
-            onPress={() => setIsTeamModalOpen(true)}
+            onPress={() => {
+              setTeamModalTab(pendingInvitationsCount > 0 ? 'invitations' : 'team');
+              setIsTeamModalOpen(true);
+            }}
             activeOpacity={0.7}>
             <View style={styles.settingItemLeft}>
               <View style={[styles.settingIconWrap, { backgroundColor: '#E0F2FE' }]}>
@@ -367,14 +378,25 @@ export default function ProfileScreen() {
               </View>
               <View>
                 <Text style={styles.settingItemTitle}>
-                  {isUrdu ? 'فارم ٹیم اور ملازمین' : 'Farm Team & Employees'}
+                  {isUrdu ? 'فارم ٹیم اور دعوت نامے' : 'Farm Team & Invitations'}
                 </Text>
                 <Text style={styles.settingItemSub}>
-                  {isUrdu ? 'ملازمین شامل کریں اور مخصوص کھیت سونپیں' : 'Add employees & delegate field monitoring'}
+                  {pendingInvitationsCount > 0
+                    ? (isUrdu
+                        ? `${pendingInvitationsCount} نئے دعوت نامے جواب کے منتظر ہیں`
+                        : `${pendingInvitationsCount} pending team invitation${pendingInvitationsCount > 1 ? 's' : ''} awaiting response`)
+                    : (isUrdu ? 'ملازمین کو دعوت دیں اور کھیت سونپیں' : 'Invite employees & respond to invitations')}
                 </Text>
               </View>
             </View>
-            <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              {pendingInvitationsCount > 0 && (
+                <View style={styles.pendingInvitePill}>
+                  <Text style={styles.pendingInvitePillText}>{pendingInvitationsCount}</Text>
+                </View>
+              )}
+              <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+            </View>
           </TouchableOpacity>
 
           {/* Soil Pre-processing & Machinery Rentals Row */}
@@ -463,7 +485,11 @@ export default function ProfileScreen() {
         </View>
 
         {/* Modals */}
-        <FarmTeamModal visible={isTeamModalOpen} onClose={() => setIsTeamModalOpen(false)} />
+        <FarmTeamModal
+          visible={isTeamModalOpen}
+          initialTab={teamModalTab}
+          onClose={() => setIsTeamModalOpen(false)}
+        />
         <SoilPrepGuideModal visible={isSoilPrepOpen} onClose={() => setIsSoilPrepOpen(false)} />
 
         {/* ─── Language & Display Settings ─── */}
@@ -1194,5 +1220,19 @@ const styles = StyleSheet.create({
     color: '#94A3B8',
     marginTop: 2,
     textAlign: 'center',
+  },
+  pendingInvitePill: {
+    backgroundColor: '#EF4444',
+    minWidth: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  pendingInvitePillText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 11,
+    color: '#FFFFFF',
   },
 });

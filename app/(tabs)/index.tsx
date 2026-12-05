@@ -30,6 +30,7 @@ import { BackendReachabilityBanner } from '@/components/backend-reachability-ban
 import { SoilPrepGuideModal } from '@/components/soil-prep-guide';
 import { FarmTeamModal } from '@/components/farm-team-manager';
 import { WhatIfSimulatorModal } from '@/components/what-if-simulator-modal';
+import { useMyInvitationsQuery } from '@/hooks/use-employees';
 
 
 export default function DashboardScreen() {
@@ -52,7 +53,14 @@ export default function DashboardScreen() {
   const [isStartCycleOpen, setIsStartCycleOpen] = useState(false);
   const [isSoilPrepOpen, setIsSoilPrepOpen] = useState(false);
   const [isTeamModalOpen, setIsTeamModalOpen] = useState(false);
+  const [teamModalTab, setTeamModalTab] = useState<'team' | 'invitations'>('team');
   const [isWhatIfOpen, setIsWhatIfOpen] = useState(false);
+
+  const { data: myInvitations } = useMyInvitationsQuery(isAuthenticated && !isAuthLoading);
+  const pendingInvitationsCount = React.useMemo(
+    () => (myInvitations || []).filter((inv) => inv.status === 'invited').length,
+    [myInvitations]
+  );
   const [isTraceExpanded, setIsTraceExpanded] = useState(false);
   const [dismissedDecisionBanner, setDismissedDecisionBanner] = useState(false);
   const [inspectedStageIndex, setInspectedStageIndex] = useState<number | null>(null);
@@ -417,9 +425,17 @@ export default function DashboardScreen() {
           <TouchableOpacity
             style={styles.quickServiceCard}
             activeOpacity={0.8}
-            onPress={() => setIsTeamModalOpen(true)}>
-            <View style={[styles.quickServiceIconWrap, { backgroundColor: '#E0F2FE' }]}>
+            onPress={() => {
+              setTeamModalTab(pendingInvitationsCount > 0 ? 'invitations' : 'team');
+              setIsTeamModalOpen(true);
+            }}>
+            <View style={[styles.quickServiceIconWrap, { backgroundColor: '#E0F2FE', position: 'relative' }]}>
               <Ionicons name="people" size={19} color="#0284C7" />
+              {pendingInvitationsCount > 0 && (
+                <View style={styles.inviteQuickBadge}>
+                  <Text style={styles.inviteQuickBadgeText}>{pendingInvitationsCount}</Text>
+                </View>
+              )}
             </View>
             <Text style={styles.quickServiceLabel} numberOfLines={1}>
               {language === 'ur' ? 'فارم ٹیم' : 'Farm Team'}
@@ -450,6 +466,39 @@ export default function DashboardScreen() {
             </Text>
           </TouchableOpacity>
         </View>
+
+        {/* Pending Farm Team Invitation Banner (Employee Perspective) */}
+        {pendingInvitationsCount > 0 && (
+          <TouchableOpacity
+            style={styles.pendingInviteBanner}
+            activeOpacity={0.85}
+            onPress={() => {
+              setTeamModalTab('invitations');
+              setIsTeamModalOpen(true);
+            }}>
+            <View style={styles.pendingInviteIconCircle}>
+              <Ionicons name="mail-unread" size={18} color="#FFFFFF" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.pendingInviteTitle}>
+                {language === 'ur'
+                  ? `${pendingInvitationsCount} نئے فارم ٹیم دعوت نامے`
+                  : `${pendingInvitationsCount} Pending Farm Team Invitation${pendingInvitationsCount > 1 ? 's' : ''}`}
+              </Text>
+              <Text style={styles.pendingInviteSub}>
+                {language === 'ur'
+                  ? 'دعوت قبول یا مسترد کرنے کے لیے یہاں ٹیپ کریں'
+                  : 'Tap to review manager details and accept or decline'}
+              </Text>
+            </View>
+            <View style={styles.pendingInviteActionChip}>
+              <Text style={styles.pendingInviteActionText}>
+                {language === 'ur' ? 'جائزہ لیں' : 'Review'}
+              </Text>
+              <Ionicons name="chevron-forward" size={14} color="#15803D" />
+            </View>
+          </TouchableOpacity>
+        )}
 
         {isDashboardLoading ? (
           /* ─── Loading State: Animated Skeletons ─── */
@@ -1199,6 +1248,7 @@ export default function DashboardScreen() {
       {/* Farm Team & Employee Delegation Modal */}
       <FarmTeamModal
         visible={isTeamModalOpen}
+        initialTab={teamModalTab}
         onClose={() => setIsTeamModalOpen(false)}
       />
 
@@ -2435,5 +2485,67 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.bold,
     fontSize: 13,
     color: '#FFFFFF',
+  },
+  inviteQuickBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#EF4444',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+  inviteQuickBadgeText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 10,
+    color: '#FFFFFF',
+  },
+  pendingInviteBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1.5,
+    borderColor: '#86EFAC',
+    borderRadius: Radius.lg,
+    padding: 12,
+  },
+  pendingInviteIconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#16A34A',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pendingInviteTitle: {
+    fontFamily: FontFamily.bold,
+    fontSize: 13.5,
+    color: '#14532D',
+  },
+  pendingInviteSub: {
+    fontFamily: FontFamily.regular,
+    fontSize: 11.5,
+    color: '#166534',
+    marginTop: 1,
+  },
+  pendingInviteActionChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  pendingInviteActionText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 12,
+    color: '#15803D',
   },
 });

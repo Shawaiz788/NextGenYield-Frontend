@@ -516,13 +516,20 @@ export interface FieldAssignmentDTO {
 export interface FarmEmployeeDTO {
   employee_record_id: string;
   owner_id: string;
+  owner_name?: string | null;
+  owner_phone?: string | null;
+  owner_district?: string | null;
   employee_user_id?: string | null;
   employee_name: string;
   employee_phone: string;
   role: string;
-  status: string;
+  status: 'invited' | 'active' | 'rejected' | 'suspended' | string;
   access_all_fields: boolean;
+  invitation_message?: string | null;
+  invited_at?: string | null;
+  responded_at?: string | null;
   created_at: string;
+  is_registered_user?: boolean;
   assigned_fields?: FieldAssignmentDTO[];
 }
 
@@ -532,6 +539,18 @@ export interface EmployeeCreateDTO {
   role: string;
   access_all_fields?: boolean;
   assigned_field_ids?: string[];
+  invitation_message?: string;
+}
+
+export interface EmployeeLookupDTO {
+  found: boolean;
+  normalized_phone: string;
+  user_id?: string | null;
+  full_name?: string | null;
+  district?: string | null;
+  role?: string | null;
+  is_self: boolean;
+  existing_status?: string | null;
 }
 
 export interface AssignFieldsDTO {
@@ -1068,10 +1087,20 @@ class ApiClient {
     return this.request<FarmEmployeeDTO[]>('/employees/');
   }
 
+  async lookupEmployeeByPhone(phone: string): Promise<EmployeeLookupDTO> {
+    return this.request<EmployeeLookupDTO>(`/employees/lookup?phone=${encodeURIComponent(phone)}`);
+  }
+
   async addEmployee(data: EmployeeCreateDTO): Promise<FarmEmployeeDTO> {
     return this.request<FarmEmployeeDTO>('/employees/', {
       method: 'POST',
       body: JSON.stringify(data),
+    });
+  }
+
+  async resendEmployeeInvitation(employeeRecordId: string): Promise<FarmEmployeeDTO> {
+    return this.request<FarmEmployeeDTO>(`/employees/${employeeRecordId}/resend`, {
+      method: 'POST',
     });
   }
 
@@ -1085,6 +1114,28 @@ class ApiClient {
   async deleteEmployee(employeeRecordId: string): Promise<void> {
     return this.request<void>(`/employees/${employeeRecordId}`, {
       method: 'DELETE',
+    });
+  }
+
+  async getMyInvitations(): Promise<FarmEmployeeDTO[]> {
+    return this.request<FarmEmployeeDTO[]>('/employees/invitations');
+  }
+
+  async acceptInvitation(employeeRecordId: string): Promise<FarmEmployeeDTO> {
+    return this.request<FarmEmployeeDTO>(`/employees/invitations/${employeeRecordId}/accept`, {
+      method: 'POST',
+    });
+  }
+
+  async rejectInvitation(employeeRecordId: string): Promise<FarmEmployeeDTO> {
+    return this.request<FarmEmployeeDTO>(`/employees/invitations/${employeeRecordId}/reject`, {
+      method: 'POST',
+    });
+  }
+
+  async leaveFarmTeam(employeeRecordId: string): Promise<void> {
+    return this.request<void>(`/employees/invitations/${employeeRecordId}/leave`, {
+      method: 'POST',
     });
   }
 
