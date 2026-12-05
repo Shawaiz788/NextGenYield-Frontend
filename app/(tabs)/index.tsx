@@ -21,6 +21,7 @@ import { useFieldsQuery } from '@/hooks/use-fields';
 import { useActiveCropCycleQuery } from '@/hooks/use-crop-cycles';
 import { useAdvisoryRulesQuery, useFieldDecisionQuery } from '@/hooks/use-advisory';
 import { formatCachedStaleLabel } from '@/services/decision-cache';
+import { getBackendBaseUrl } from '@/services/api-client';
 import { evaluateScanNeed } from '@/services/stage-guard';
 import { syncFieldNotifications } from '@/services/notifications';
 import { useObservationsQuery } from '@/hooks/use-observations';
@@ -151,17 +152,33 @@ export default function DashboardScreen() {
 
   const timelineObservations = React.useMemo(() => {
     if (cycleObservations && cycleObservations.length > 0) {
-      return cycleObservations.map((obs) => ({
-        id: obs.observation_id,
-        stageIndex: obs.stage_index,
-        stageName: obs.stage_name,
-        confidence: obs.confidence,
-        imageUri: obs.image_uri,
-        date: new Date(obs.created_at).toLocaleDateString(language === 'ur' ? 'ur-PK' : 'en-US', {
-          month: 'short',
-          day: 'numeric',
-        }),
-      }));
+      const baseUrl = getBackendBaseUrl();
+      return cycleObservations.map((obs) => {
+        const rawUri = obs.image_uri || '';
+        const resolvedUri =
+          rawUri.startsWith('http://') || rawUri.startsWith('https://') || rawUri.startsWith('file://') || rawUri.startsWith('data:')
+            ? rawUri
+            : rawUri.startsWith('/')
+              ? `${baseUrl}${rawUri}`
+              : rawUri;
+        const rawTs = (obs as any).captured_at || obs.created_at;
+        const parsedDate = rawTs ? new Date(rawTs) : null;
+        const formattedDate =
+          parsedDate && !Number.isNaN(parsedDate.getTime())
+            ? parsedDate.toLocaleDateString(language === 'ur' ? 'ur-PK' : 'en-US', {
+                month: 'short',
+                day: 'numeric',
+              })
+            : '';
+        return {
+          id: obs.observation_id,
+          stageIndex: obs.stage_index,
+          stageName: obs.stage_name,
+          confidence: obs.confidence,
+          imageUri: resolvedUri,
+          date: formattedDate,
+        };
+      });
     }
     return selectedField?.history || [];
   }, [cycleObservations, selectedField?.history, language]);

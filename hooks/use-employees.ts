@@ -127,6 +127,9 @@ export function useAcceptInvitationMutation() {
       queryClient.invalidateQueries({ queryKey: EMPLOYEE_QUERY_KEYS.invitations });
       queryClient.invalidateQueries({ queryKey: EMPLOYEE_QUERY_KEYS.assignedToMe });
       queryClient.invalidateQueries({ queryKey: FIELD_QUERY_KEYS.all });
+      queryClient.invalidateQueries({ queryKey: ['crop-cycles'] });
+      queryClient.invalidateQueries({ queryKey: ['observations'] });
+      queryClient.invalidateQueries({ queryKey: ['fieldDecision'] });
     },
   });
 }
@@ -155,6 +158,9 @@ export function useLeaveFarmTeamMutation() {
       queryClient.invalidateQueries({ queryKey: EMPLOYEE_QUERY_KEYS.invitations });
       queryClient.invalidateQueries({ queryKey: EMPLOYEE_QUERY_KEYS.assignedToMe });
       queryClient.invalidateQueries({ queryKey: FIELD_QUERY_KEYS.all });
+      queryClient.invalidateQueries({ queryKey: ['crop-cycles'] });
+      queryClient.invalidateQueries({ queryKey: ['observations'] });
+      queryClient.invalidateQueries({ queryKey: ['fieldDecision'] });
     },
   });
 }
