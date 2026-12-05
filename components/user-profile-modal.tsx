@@ -18,6 +18,8 @@ import { useApp } from '@/context/app-context';
 import {
   useUserProfileQuery,
   useConnectFarmerMutation,
+  useAcceptConnectionMutation,
+  useRejectConnectionMutation,
   useDisconnectFarmerMutation,
 } from '@/hooks/use-community';
 import { useFieldsQuery } from '@/hooks/use-fields';
@@ -45,6 +47,8 @@ export function UserProfileModal({
   const { data: userProfile, isLoading } = useUserProfileQuery(visible ? userId : null);
   const { data: allMapFields } = useFieldsQuery(true, visible);
   const connectMutation = useConnectFarmerMutation();
+  const acceptMutation = useAcceptConnectionMutation();
+  const rejectMutation = useRejectConnectionMutation();
   const disconnectMutation = useDisconnectFarmerMutation();
 
   const handleViewFieldOnMap = (fieldId?: string) => {
@@ -61,7 +65,13 @@ export function UserProfileModal({
   const displayRole = profile.role || (isUrdu ? 'ترقی پسند گندم کاشتکار' : 'Progressive Wheat Farmer');
   const isSelf = profile.connection_status === 'self' || (Boolean((myProfile as any)?.user_id) && Boolean(userId) && userId === (myProfile as any)?.user_id);
   const isFriend = profile.connection_status === 'accepted';
-  const isPending = connectMutation.isPending || disconnectMutation.isPending;
+  const isPendingSent = profile.connection_status === 'pending_sent' || profile.connection_status === 'pending';
+  const isPendingReceived = profile.connection_status === 'pending_received';
+  const isPending =
+    connectMutation.isPending ||
+    acceptMutation.isPending ||
+    rejectMutation.isPending ||
+    disconnectMutation.isPending;
 
   // Unified and authentic parcels calculation
   const effectiveFields = useMemo(() => {
@@ -150,11 +160,38 @@ export function UserProfileModal({
           },
         ]
       );
+    } else if (isPendingSent) {
+      Alert.alert(
+        isUrdu ? 'درخواست منسوخ کریں؟' : 'Cancel Request?',
+        isUrdu
+          ? `کیا آپ ${displayName} کو بھیجی گئی دوستی کی درخواست منسوخ کرنا چاہتے ہیں؟`
+          : `Cancel your pending friend request to ${displayName}?`,
+        [
+          { text: isUrdu ? 'نہیں' : 'Keep', style: 'cancel' },
+          {
+            text: isUrdu ? 'منسوخ کریں' : 'Cancel Request',
+            style: 'destructive',
+            onPress: async () => {
+              try {
+                await disconnectMutation.mutateAsync(userId);
+              } catch (err: any) {
+                Alert.alert('Error', err?.message || 'Failed to cancel request');
+              }
+            },
+          },
+        ]
+      );
+    } else if (isPendingReceived) {
+      try {
+        await acceptMutation.mutateAsync(userId);
+      } catch (err: any) {
+        Alert.alert('Error', err?.message || 'Failed to accept request');
+      }
     } else {
       try {
         await connectMutation.mutateAsync(userId);
       } catch (err: any) {
-        Alert.alert('Error', err?.message || 'Failed to add friend');
+        Alert.alert('Error', err?.message || 'Failed to send request');
       }
     }
   };
@@ -223,23 +260,60 @@ export function UserProfileModal({
 
           {/* Action Buttons: Add Friend & Chat */}
           <View style={styles.actionRow}>
-            {!isSelf && (
+            {!isSelf && isPendingReceived ? (
+              <>
+                <TouchableOpacity
+                  style={[styles.addFriendBtn, isPending && { opacity: 0.7 }]}
+                  disabled={isPending}
+                  onPress={handleToggleFriend}
+                  activeOpacity={0.8}>
+                  {isPending ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <Ionicons name="checkmark" size={18} color="#FFFFFF" />
+                      <Text style={[styles.addFriendBtnText, { fontSize: 13.5 * fontMultiplier }]}>
+                        {isUrdu ? 'درخواست قبول کریں' : 'Accept Request'}
+                      </Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.declineFriendBtn, isPending && { opacity: 0.7 }]}
+                  disabled={isPending}
+                  onPress={() => userId && rejectMutation.mutate(userId)}
+                  activeOpacity={0.8}>
+                  <Ionicons name="close" size={18} color="#DC2626" />
+                  <Text style={[styles.declineFriendBtnText, { fontSize: 13 * fontMultiplier }]}>
+                    {isUrdu ? 'مسترد' : 'Decline'}
+                  </Text>
+                </TouchableOpacity>
+              </>
+            ) : !isSelf && (
               <TouchableOpacity
                 style={[
                   styles.addFriendBtn,
                   isFriend && styles.friendsBtn,
+                  isPendingSent && styles.pendingFriendBtn,
                   isPending && { opacity: 0.7 },
                 ]}
                 disabled={isPending}
                 onPress={handleToggleFriend}
                 activeOpacity={0.8}>
                 {isPending ? (
-                  <ActivityIndicator size="small" color={isFriend ? '#16A34A' : '#FFFFFF'} />
+                  <ActivityIndicator size="small" color={isFriend ? '#16A34A' : isPendingSent ? '#B45309' : '#FFFFFF'} />
                 ) : isFriend ? (
                   <>
-                    <Ionicons name="checkmark-done" size={18} color="#15803D" />
+                    <Ionicons name="checkmark" size={17} color="#15803D" />
                     <Text style={[styles.friendsBtnText, { fontSize: 13.5 * fontMultiplier }]}>
-                      {isUrdu ? '✓ دوست ہیں' : '✓ Friends'}
+                      {isUrdu ? 'دوست ہیں' : 'Friends'}
+                    </Text>
+                  </>
+                ) : isPendingSent ? (
+                  <>
+                    <Ionicons name="time-outline" size={17} color="#B45309" />
+                    <Text style={[styles.pendingFriendBtnText, { fontSize: 13.5 * fontMultiplier }]}>
+                      {isUrdu ? 'درخواست بھیج دی' : 'Requested'}
                     </Text>
                   </>
                 ) : (
@@ -913,5 +987,30 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontFamily: FontFamily.regular,
     color: '#64748B',
+  },
+  pendingFriendBtn: {
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  pendingFriendBtnText: {
+    fontFamily: FontFamily.bold,
+    color: '#B45309',
+  },
+  declineFriendBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: 14,
+    minHeight: 46,
+    borderRadius: Radius.md,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  declineFriendBtnText: {
+    fontFamily: FontFamily.bold,
+    color: '#DC2626',
   },
 });

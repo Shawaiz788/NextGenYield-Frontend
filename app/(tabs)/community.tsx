@@ -25,7 +25,11 @@ import {
   usePostCommentsQuery,
   useAddCommentMutation,
   useFarmerConnectionsQuery,
+  useIncomingConnectionRequestsQuery,
   useConnectFarmerMutation,
+  useAcceptConnectionMutation,
+  useRejectConnectionMutation,
+  useDisconnectFarmerMutation,
   useConversationsQuery,
   useConversationMessagesQuery,
   useSendMessageMutation,
@@ -127,7 +131,12 @@ export default function CommunityScreen() {
     page: farmerPage,
     limit: 6,
   });
+  const incomingRequestsQuery = useIncomingConnectionRequestsQuery();
+  const incomingRequests = incomingRequestsQuery.data || [];
   const connectMutation = useConnectFarmerMutation();
+  const acceptMutation = useAcceptConnectionMutation();
+  const rejectMutation = useRejectConnectionMutation();
+  const disconnectMutation = useDisconnectFarmerMutation();
 
   // Defensive normalization of farmers data (handles both array and paginated DTO gracefully)
   const rawFarmers = farmersQuery.data;
@@ -309,8 +318,13 @@ export default function CommunityScreen() {
               color={activeSubTab === 'network' ? '#16A34A' : '#64748B'}
             />
             <Text style={[styles.subTabText, activeSubTab === 'network' && styles.subTabTextActive]}>
-              {isUrdu ? 'کسان' : 'Farmers'}
+              {isUrdu ? 'صارفین' : 'Users'}
             </Text>
+            {incomingRequests.length > 0 && (
+              <View style={styles.reqTabBadge}>
+                <Text style={styles.reqTabBadgeText}>{incomingRequests.length}</Text>
+              </View>
+            )}
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -522,15 +536,70 @@ export default function CommunityScreen() {
         </View>
       )}
 
-      {/* SUB-TAB 2: FARMERS NETWORK */}
+      {/* SUB-TAB 2: USERS NETWORK */}
       {activeSubTab === 'network' && (
         <ScrollView style={styles.feedScroll} contentContainerStyle={styles.feedContent}>
-          {/* Farmers Search Input */}
+          {/* Incoming Friend/Connection Requests */}
+          {incomingRequests.length > 0 && (
+            <View style={styles.requestsSection}>
+              <View style={styles.requestsHeaderRow}>
+                <Ionicons name="person-add-outline" size={16} color="#15803D" />
+                <Text style={styles.requestsHeaderTitle}>
+                  {isUrdu
+                    ? `نئی دوستی کی درخواستیں (${incomingRequests.length})`
+                    : `Connection Requests (${incomingRequests.length})`}
+                </Text>
+              </View>
+              {incomingRequests.map((req) => (
+                <View key={req.connection_id} style={styles.requestCard}>
+                  <TouchableOpacity
+                    style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}
+                    activeOpacity={0.75}
+                    onPress={() => {
+                      setSelectedProfileUserId(req.user_id);
+                      setSelectedProfileInitialData({
+                        full_name: req.full_name,
+                        district: req.district,
+                        role: req.role,
+                      });
+                    }}>
+                    <View style={styles.farmerAvatar}>
+                      <Text style={styles.avatarInitials}>{req.full_name.charAt(0)}</Text>
+                    </View>
+                    <View style={{ flex: 1, marginLeft: 10 }}>
+                      <Text style={styles.farmerName} numberOfLines={1}>{req.full_name}</Text>
+                      <Text style={styles.farmerDistrict} numberOfLines={1}>
+                        📍 {req.district} · {req.role.toUpperCase()}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    <TouchableOpacity
+                      style={styles.acceptReqBtn}
+                      disabled={acceptMutation.isPending}
+                      onPress={() => acceptMutation.mutate(req.user_id)}>
+                      <Ionicons name="checkmark" size={15} color="#FFFFFF" />
+                      <Text style={styles.acceptReqBtnText}>{isUrdu ? 'قبول' : 'Accept'}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.rejectReqBtn}
+                      disabled={rejectMutation.isPending}
+                      onPress={() => rejectMutation.mutate(req.user_id)}>
+                      <Ionicons name="close" size={16} color="#DC2626" />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* Users Search Input */}
           <View style={styles.farmerSearchContainer}>
             <Ionicons name="search" size={18} color="#94A3B8" style={{ marginLeft: 12 }} />
             <TextInput
               style={styles.farmerSearchInput}
-              placeholder={isUrdu ? 'کسان کا نام، ضلع یا فون نمبر تلاش کریں...' : 'Search farmers by name, district, or phone...'}
+              placeholder={isUrdu ? 'صارف کا نام، ضلع یا فون نمبر تلاش کریں...' : 'Search users by name, district, or phone...'}
               placeholderTextColor="#94A3B8"
               value={farmerSearchQuery}
               onChangeText={(text) => {
@@ -581,8 +650,8 @@ export default function CommunityScreen() {
             <View style={styles.resultsSummaryRow}>
               <Text style={styles.resultsCountText}>
                 {isUrdu
-                  ? `کل ${totalFarmersCount} کسان دستیاب ہیں`
-                  : `Showing ${displayFarmers.length} of ${totalFarmersCount} farmers`}
+                  ? `کل ${totalFarmersCount} صارفین دستیاب ہیں`
+                  : `Showing ${displayFarmers.length} of ${totalFarmersCount} users`}
               </Text>
               <Text style={styles.resultsPageBadge}>
                 {isUrdu
@@ -595,13 +664,13 @@ export default function CommunityScreen() {
           {farmersQuery.isLoading ? (
             <View style={styles.centerLoading}>
               <ActivityIndicator size="large" color="#16A34A" />
-              <Text style={styles.loadingText}>{isUrdu ? 'کسان نیٹ ورک لوڈ ہو رہا ہے...' : 'Discovering farmers...'}</Text>
+              <Text style={styles.loadingText}>{isUrdu ? 'صارفین لوڈ ہو رہے ہیں...' : 'Discovering users...'}</Text>
             </View>
           ) : displayFarmers.length === 0 ? (
             <View style={styles.emptyFarmersBox}>
               <MaterialCommunityIcons name="account-search-outline" size={44} color="#94A3B8" />
               <Text style={styles.emptyFarmersText}>
-                {isUrdu ? 'کوئی کسان نہیں ملا۔' : `No farmers matching "${farmerSearchQuery}" found.`}
+                {isUrdu ? 'کوئی صارف نہیں ملا۔' : `No users matching "${farmerSearchQuery}" found.`}
               </Text>
               {farmerSearchQuery.length > 0 && (
                 <TouchableOpacity
@@ -637,19 +706,71 @@ export default function CommunityScreen() {
                   </View>
                 </TouchableOpacity>
 
-                <View style={{ flexDirection: 'row', gap: 6 }}>
-                  <TouchableOpacity
-                    style={[styles.connectBtn, f.status === 'accepted' && styles.connectedBtn]}
-                    onPress={() => connectMutation.mutate(f.user_id)}>
-                    <Ionicons
-                      name={f.status === 'accepted' ? 'checkmark' : 'person-add'}
-                      size={14}
-                      color={f.status === 'accepted' ? '#16A34A' : '#FFFFFF'}
-                    />
-                    <Text style={[styles.connectBtnText, f.status === 'accepted' && styles.connectedBtnText]}>
-                      {f.status === 'accepted' ? (isUrdu ? 'جڑ گئے' : 'Connected') : (isUrdu ? 'رابطہ' : 'Connect')}
-                    </Text>
-                  </TouchableOpacity>
+                <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                  {f.status === 'pending_received' ? (
+                    <>
+                      <TouchableOpacity
+                        style={styles.acceptReqBtn}
+                        onPress={() => acceptMutation.mutate(f.user_id)}>
+                        <Ionicons name="checkmark" size={14} color="#FFFFFF" />
+                        <Text style={styles.acceptReqBtnText}>{isUrdu ? 'قبول' : 'Accept'}</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.rejectReqBtn}
+                        onPress={() => rejectMutation.mutate(f.user_id)}>
+                        <Ionicons name="close" size={15} color="#DC2626" />
+                      </TouchableOpacity>
+                    </>
+                  ) : f.status === 'pending_sent' || f.status === 'pending' ? (
+                    <TouchableOpacity
+                      style={styles.pendingSentBtn}
+                      onPress={() => {
+                        Alert.alert(
+                          isUrdu ? 'درخواست منسوخ کریں؟' : 'Cancel Request?',
+                          isUrdu
+                            ? `کیا آپ ${f.full_name} کو بھیجی گئی رابطہ درخواست منسوخ کرنا چاہتے ہیں؟`
+                            : `Cancel your connection request to ${f.full_name}?`,
+                          [
+                            { text: isUrdu ? 'نہیں' : 'Keep', style: 'cancel' },
+                            {
+                              text: isUrdu ? 'منسوخ کریں' : 'Cancel Request',
+                              style: 'destructive',
+                              onPress: () => disconnectMutation.mutate(f.user_id),
+                            },
+                          ]
+                        );
+                      }}>
+                      <Ionicons name="time-outline" size={14} color="#B45309" />
+                      <Text style={styles.pendingSentBtnText}>
+                        {isUrdu ? 'بھیج دی گئی' : 'Requested'}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : f.status === 'accepted' ? (
+                    <TouchableOpacity
+                      style={[styles.connectBtn, styles.connectedBtn]}
+                      onPress={() => {
+                        setSelectedProfileUserId(f.user_id);
+                        setSelectedProfileInitialData({
+                          full_name: f.full_name,
+                          district: f.district,
+                          role: f.role,
+                        });
+                      }}>
+                      <Ionicons name="checkmark" size={14} color="#16A34A" />
+                      <Text style={[styles.connectBtnText, styles.connectedBtnText]}>
+                        {isUrdu ? 'جڑ گئے' : 'Connected'}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <TouchableOpacity
+                      style={styles.connectBtn}
+                      onPress={() => connectMutation.mutate(f.user_id)}>
+                      <Ionicons name="person-add" size={14} color="#FFFFFF" />
+                      <Text style={styles.connectBtnText}>
+                        {isUrdu ? 'رابطہ' : 'Connect'}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
 
                   <TouchableOpacity
                     style={styles.chatShortcutBtn}
@@ -1710,5 +1831,90 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: FontFamily.bold,
     color: '#15803D',
+  },
+  reqTabBadge: {
+    backgroundColor: '#EF4444',
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+    marginLeft: 2,
+  },
+  reqTabBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontFamily: FontFamily.bold,
+  },
+  requestsSection: {
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 14,
+  },
+  requestsHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 8,
+  },
+  requestsHeaderTitle: {
+    fontSize: 13,
+    fontFamily: FontFamily.bold,
+    color: '#15803D',
+  },
+  requestCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 10,
+    marginTop: 6,
+    borderWidth: 1,
+    borderColor: '#DCFCE7',
+  },
+  acceptReqBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#16A34A',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  acceptReqBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontFamily: FontFamily.bold,
+  },
+  rejectReqBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pendingSentBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  pendingSentBtnText: {
+    color: '#B45309',
+    fontSize: 12,
+    fontFamily: FontFamily.bold,
   },
 });

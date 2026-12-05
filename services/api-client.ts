@@ -651,7 +651,7 @@ export interface PublicUserProfileDTO {
   posts_count: number;
   machinery_count?: number;
   marketplace_count?: number;
-  connection_status: 'none' | 'pending' | 'accepted' | 'self';
+  connection_status: 'none' | 'pending' | 'pending_sent' | 'pending_received' | 'accepted' | 'self';
   connection_id?: string;
   fields?: FieldResponseDTO[];
   machinery?: MachinerySummaryDTO[];
@@ -1182,8 +1182,24 @@ class ApiClient {
     return this.request<PaginatedFarmersDTO>(`/community/farmers${qs}`);
   }
 
+  async getIncomingConnectionRequests(): Promise<UserConnectionDTO[]> {
+    return this.request<UserConnectionDTO[]>('/community/requests');
+  }
+
   async connectWithFarmer(targetUserId: string): Promise<{ status: string; connection_id: string }> {
     return this.request<{ status: string; connection_id: string }>(`/community/farmers/${targetUserId}/connect`, {
+      method: 'POST',
+    });
+  }
+
+  async acceptConnectionRequest(requesterUserId: string): Promise<{ status: string; connection_id: string }> {
+    return this.request<{ status: string; connection_id: string }>(`/community/farmers/${requesterUserId}/accept`, {
+      method: 'POST',
+    });
+  }
+
+  async rejectConnectionRequest(requesterUserId: string): Promise<{ status: string }> {
+    return this.request<{ status: string }>(`/community/farmers/${requesterUserId}/reject`, {
       method: 'POST',
     });
   }

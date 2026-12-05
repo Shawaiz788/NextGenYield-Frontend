@@ -16,6 +16,7 @@ export const COMMUNITY_QUERY_KEYS = {
   posts: (category?: string) => ['community_posts', category || 'all'] as const,
   comments: (postId: string) => ['post_comments', postId] as const,
   farmers: (search?: string, page?: number) => ['farmers_network', search || '', page || 1] as const,
+  requests: ['community_connection_requests'] as const,
   userProfile: (userId: string) => ['user_profile', userId] as const,
   conversations: ['chat_conversations'] as const,
   messages: (convId: string) => ['chat_messages', convId] as const,
@@ -132,6 +133,16 @@ export function useFarmerConnectionsQuery(params?: { search?: string; page?: num
   });
 }
 
+export function useIncomingConnectionRequestsQuery() {
+  return useQuery<UserConnectionDTO[], Error>({
+    queryKey: COMMUNITY_QUERY_KEYS.requests,
+    queryFn: async () => {
+      return await api.getIncomingConnectionRequests();
+    },
+    staleTime: 1000 * 30,
+  });
+}
+
 export function useConnectFarmerMutation() {
   const queryClient = useQueryClient();
   return useMutation<{ status: string; connection_id: string }, Error, string>({
@@ -140,7 +151,36 @@ export function useConnectFarmerMutation() {
     },
     onSuccess: (_, targetUserId) => {
       queryClient.invalidateQueries({ queryKey: ['farmers_network'] });
+      queryClient.invalidateQueries({ queryKey: COMMUNITY_QUERY_KEYS.requests });
       queryClient.invalidateQueries({ queryKey: COMMUNITY_QUERY_KEYS.userProfile(targetUserId) });
+    },
+  });
+}
+
+export function useAcceptConnectionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation<{ status: string; connection_id: string }, Error, string>({
+    mutationFn: async (requesterUserId) => {
+      return await api.acceptConnectionRequest(requesterUserId);
+    },
+    onSuccess: (_, requesterUserId) => {
+      queryClient.invalidateQueries({ queryKey: ['farmers_network'] });
+      queryClient.invalidateQueries({ queryKey: COMMUNITY_QUERY_KEYS.requests });
+      queryClient.invalidateQueries({ queryKey: COMMUNITY_QUERY_KEYS.userProfile(requesterUserId) });
+    },
+  });
+}
+
+export function useRejectConnectionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation<{ status: string }, Error, string>({
+    mutationFn: async (requesterUserId) => {
+      return await api.rejectConnectionRequest(requesterUserId);
+    },
+    onSuccess: (_, requesterUserId) => {
+      queryClient.invalidateQueries({ queryKey: ['farmers_network'] });
+      queryClient.invalidateQueries({ queryKey: COMMUNITY_QUERY_KEYS.requests });
+      queryClient.invalidateQueries({ queryKey: COMMUNITY_QUERY_KEYS.userProfile(requesterUserId) });
     },
   });
 }
@@ -153,6 +193,7 @@ export function useDisconnectFarmerMutation() {
     },
     onSuccess: (_, targetUserId) => {
       queryClient.invalidateQueries({ queryKey: ['farmers_network'] });
+      queryClient.invalidateQueries({ queryKey: COMMUNITY_QUERY_KEYS.requests });
       queryClient.invalidateQueries({ queryKey: COMMUNITY_QUERY_KEYS.userProfile(targetUserId) });
     },
   });
