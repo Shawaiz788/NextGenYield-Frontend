@@ -101,7 +101,7 @@
 - **FR-27:** The system shall provide one-tap ``Chat with Seller'' and ``Call Seller'' actions on marketplace listings.
 - **FR-28:** The system shall allow sellers to mark their marketplace items as sold or delete them permanently.
 - **FR-35:** The system shall allow users to open and inspect the public profile of any farmer (post author, commenter, fellow network farmer, or marketplace seller), displaying verified status, total farm acreage, parcels count, community post count, contact phone, and member tenure.
-- **FR-36:** The system shall provide a bidirectional friendship toggle ("Add as Friend" / "✓ Friends" / "Remove Friend") and allow users to disconnect existing relationships via `DELETE /api/v1/community/farmers/{id}/disconnect`.
+- **FR-36:** The system shall provide a consent-based friend request lifecycle ("Add as Friend" / "Requested" / "Accept Request & Decline" / "Friends" with a single checkmark icon), exposing incoming requests via `GET /api/v1/community/requests`, acceptance/decline via `POST /api/v1/community/farmers/{id}/accept` and `/reject`, and cancellation/removal via `DELETE /api/v1/community/farmers/{id}/disconnect`.
 - **FR-37:** The system shall allow users to tap the recipient header/avatar inside 1-on-1 chat to immediately inspect their verified farmer profile and farm statistics.
 - **FR-38:** The system shall render regional and neighboring farmers' demarcated parcels on the Leaflet satellite map with distinct community styling (`.community-tag`, dashed border lines), allowing users to filter between "My Plots" and "Community Plots", inspect parcel ownership, view the owner's public profile, or initiate chat.
 - **FR-39:** The system shall present an interactive monthly booking calendar for machinery rentals, rendering available dates in green and fully booked dates in red, supporting multiple bookings per day via daily time slots (Morning, Afternoon, Evening, Full Day), and enforcing a mandatory 1-hour transit and maintenance buffer gap between consecutive reservations.
@@ -160,7 +160,7 @@
   1. System displays community feed filtered by chosen category (e.g., Disease Alerts).
   2. User taps like button on a post; system updates like counter and records engagement in `post_likes`.
   3. User opens comment drawer, types agronomic advice, and submits.
-  4. User navigates to "Farmers" sub-tab, locates a fellow farmer in Faisalabad, and taps "Chat".
+  4. User navigates to the "Users" sub-tab, locates a fellow user in Faisalabad, and taps "Chat".
   5. System opens direct 1-on-1 chat interface and loads message history from `chat_messages`.
   6. User sends message; system delivers and persists message with timestamp.
 - **Post-Conditions:** Interaction recorded; recipient receives unread badge indicator.
@@ -175,17 +175,18 @@
   4. System automatically opens a 1-on-1 chat conversation referencing the product and price.
 - **Post-Conditions:** Buyer and seller initiate direct peer-to-peer negotiation without intermediaries.
 
-#### UC-14: Farmer Public Profile Exploration & Friend Connection
-- **Primary Actor:** Registered Farmer
-- **Trigger:** User taps on another farmer's avatar/name in Community feed, comments, network roster, or Marketplace listing.
+#### UC-14: Public Profile Exploration & Consent-Based Friend Request
+- **Primary Actor:** Registered User
+- **Trigger:** User taps on another user's avatar/name in Community feed, comments, Users directory, or Marketplace listing.
 - **Main Success Scenario:**
   1. System opens `UserProfileModal` displaying verified banner, display name, district, total agricultural acreage, parcels count, and community contributions count.
-  2. System queries `GET /api/v1/community/users/{id}/profile` to evaluate dynamic friendship relation (`self`, `none`, `pending`, `accepted`).
-  3. If user is not yet connected, system displays "Add as Friend" action.
-  4. User taps "Add as Friend"; system invokes `POST /api/v1/community/farmers/{id}/connect`, transitions button to "✓ Friends", and caches state.
-  5. If already connected, tapping the button prompts confirmation to remove friend and executes `DELETE /api/v1/community/farmers/{id}/disconnect`.
-  6. User may also tap "Message" to directly open a 1-on-1 private chat with the farmer.
-- **Post-Conditions:** Friendship relationship is updated in `user_connections`; real-time network directory reflects updated status.
+  2. System queries `GET /api/v1/community/users/{id}/profile` to evaluate directional relationship status (`self`, `none`, `pending_sent`, `pending_received`, `accepted`).
+  3. If not yet connected (`none`), system displays "Add as Friend".
+  4. User taps "Add as Friend"; system invokes `POST /api/v1/community/farmers/{id}/connect`, records `status = 'pending'` in `user_connections`, and transitions the button to "Requested" (tapping again cancels the request via `DELETE /api/v1/community/farmers/{id}/disconnect`).
+  5. The recipient sees a badge on the "Users" sub-tab and an incoming request card (from `GET /api/v1/community/requests`), and taps **Accept** (`POST /api/v1/community/farmers/{id}/accept`) or **Decline** (`POST /api/v1/community/farmers/{id}/reject`).
+  6. Once accepted, both users see "Friends" (single checkmark icon); tapping prompts confirmation to remove the friend via `DELETE /api/v1/community/farmers/{id}/disconnect`.
+  7. User may also tap "Message" to directly open a 1-on-1 private chat.
+- **Post-Conditions:** Friendship relationship is persisted in `user_connections` only after mutual consent; Users directory and profile reflect updated status in real time.
 
 ---
 
@@ -517,13 +518,13 @@ CreatedAt & Timestamp & No & - & - & Listing creation timestamp. \\ \hline
 5. **Buyer App** displays product card and taps "Chat with Seller".
 6. **Buyer App** initializes direct chat referencing product title and negotiated price.
 
-#### Sequence 5: Public Farmer Profile Inspection & Friendship Toggle
-1. **User App** taps on post author, commenter, or marketplace seller avatar.
-2. **User App** opens `UserProfileModal` and triggers `GET /api/v1/community/users/{id}/profile`.
-3. **FastAPI Backend** joins `users`, aggregates `fields` count and total acreage, counts `community_posts`, and resolves mutual record from `user_connections`.
-4. **User App** renders verified badge, total acreage, parcels count, post count, and relationship button ("Add as Friend" or "✓ Friends").
-5. **User App** sends `POST /api/v1/community/farmers/{id}/connect` or `DELETE /api/v1/community/farmers/{id}/disconnect`.
-6. **Backend** persists connection status in `user_connections` table; UI invalidates TanStack Query cache.
+#### Sequence 5: Public Profile Inspection & Consent-Based Friend Request
+1. **User A App** taps on a post author, commenter, user directory card, or marketplace seller avatar.
+2. **User A App** opens `UserProfileModal` and calls `GET /api/v1/community/users/{id}/profile`.
+3. **FastAPI Backend** joins `users`, aggregates `fields` count and total acreage, counts `community_posts`, and resolves directional status from `user_connections` (`none`, `pending_sent`, `pending_received`, `accepted`, `self`).
+4. **User A App** taps "Add as Friend" and sends `POST /api/v1/community/farmers/{id}/connect`; backend inserts `status = 'pending'` and returns `pending_sent`.
+5. **User B App** fetches `GET /api/v1/community/requests` (surfaced with a badge on the "Users" sub-tab) and calls `POST /api/v1/community/farmers/{requester_id}/accept` (or `/reject`).
+6. **Backend** updates `user_connections.status` to `'accepted'` (or deletes on reject/disconnect); UI invalidates TanStack Query caches.
 
 ---
 
@@ -545,7 +546,7 @@ CreatedAt & Timestamp & No & - & - & Listing creation timestamp. \\ \hline
 | **TC-23** | Marketplace Item Publication | Marketplace | Title, Category `seeds`, Price 4900 PKR | HTTP 201 Created; item active in marketplace feed | PASS |
 | **TC-24** | Marketplace Category Filtering | Marketplace | Filter: `category=seeds` | HTTP 200 OK; only seed listings returned | PASS |
 | **TC-25** | Marketplace Item Sold Toggle | Marketplace | `PATCH /api/v1/marketplace/items/{id}/sold` | HTTP 200 OK; `is_sold` flag updated to `true` | PASS |
-| **TC-26** | Public Profile & Friend Connection | Community | `GET /community/users/{id}/profile`, Connect, Disconnect | HTTP 200 OK; aggregates acreage & fields; bidirectional connect/disconnect succeeds | PASS |
+| **TC-26** | Public Profile & Consent Friend Request | Community | `GET /community/users/{id}/profile`, Connect (`pending_sent`), `GET /requests`, Accept (`accepted`), Disconnect | HTTP 200 OK; aggregates acreage & fields; request stays pending until recipient accepts; disconnect resets to `none` | PASS |
 
 ---
 
