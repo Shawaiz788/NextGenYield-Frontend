@@ -15,7 +15,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions, CameraType, FlashMode } from 'expo-camera';
 import { Accelerometer } from 'expo-sensors';
 import * as ImagePicker from 'expo-image-picker';
@@ -39,6 +39,17 @@ import {
   LaplacianBlurResult,
   BLUR_VARIANCE_THRESHOLD,
 } from '@/components/laplacian-blur-checker';
+import {
+  PendingScanItem,
+  CaptureSource,
+  isConnectivityOrServerUnavailableError,
+} from '@/services/pending-scan-queue';
+import {
+  usePendingScansQuery,
+  useEnqueuePendingScanMutation,
+  useRemovePendingScanMutation,
+  useProcessPendingScanMutation,
+} from '@/hooks/use-pending-scans';
 
 
 export default function CameraScanScreen() {
@@ -56,6 +67,8 @@ export default function CameraScanScreen() {
   } = useApp();
 
   const isUrdu = language === 'ur';
+  const insets = useSafeAreaInsets();
+  const modalBottomPadding = Math.max(insets.bottom, 20);
   const activeCycleFields = React.useMemo(
     () => fields.filter((f) => f.isUserField !== false && f.cycleStatus === 'active'),
     [fields]
@@ -76,6 +89,7 @@ export default function CameraScanScreen() {
   const [showResultSheet, setShowResultSheet] = useState(false);
   const [isServerSettingsOpen, setIsServerSettingsOpen] = useState(false);
   const [isFieldPickerOpen, setIsFieldPickerOpen] = useState(false);
+  const [isQueueModalOpen, setIsQueueModalOpen] = useState(false);
 
   // ─── Sensor Downward Pitch Angle & Motion Stability ─────────────────────
   // Target sweet spot: 45° to 60°
@@ -87,7 +101,7 @@ export default function CameraScanScreen() {
   const steadySampleCountRef = useRef<number>(0);
 
   useEffect(() => {
-    if (!isFocused || showResultSheet || isServerSettingsOpen || isFieldPickerOpen) {
+    if (!isFocused || showResultSheet || isServerSettingsOpen || isFieldPickerOpen || isQueueModalOpen) {
       prevAngleGoodRef.current = false;
       lastAccelRef.current = null;
       steadySampleCountRef.current = 0;
@@ -137,13 +151,20 @@ export default function CameraScanScreen() {
       lastAccelRef.current = null;
       steadySampleCountRef.current = 0;
     };
-  }, [isFocused, showResultSheet, isServerSettingsOpen, isFieldPickerOpen]);
+  }, [isFocused, showResultSheet, isServerSettingsOpen, isFieldPickerOpen, isQueueModalOpen]);
 
-  // ─── Laplacian Blur Guard & Prediction State ─────────────────────────────
+  // ─── Laplacian Blur Guard, Pre-Detection Review & Offline Queue State ───
   const { checkBlur, BlurCheckerBridge } = useLaplacianBlurChecker();
   const [isCheckingBlur, setIsCheckingBlur] = useState(false);
   const [blurResult, setBlurResult] = useState<LaplacianBlurResult | null>(null);
   const [capturedImageUri, setCapturedImageUri] = useState<string | null>(null);
+  const [capturedBase64, setCapturedBase64] = useState<string | null>(null);
+  const [capturedAngle, setCapturedAngle] = useState<number>(52);
+  const [capturedAngleGood, setCapturedAngleGood] = useState<boolean>(true);
+  const [captureSource, setCaptureSource] = useState<CaptureSource>('camera');
+  const [hasRequestedDetection, setHasRequestedDetection] = useState<boolean>(false);
+  const [queuedOfflineItem, setQueuedOfflineItem] = useState<PendingScanItem | null>(null);
+  const [activeQueueItemId, setActiveQueueItemId] = useState<string | null>(null);
   const [prediction, setPrediction] = useState<GrowthStagePrediction | null>(null);
   const [inferenceError, setInferenceError] = useState<string | null>(null);
   const [tempUrlInput, setTempUrlInput] = useState(baseUrl);
@@ -152,6 +173,23 @@ export default function CameraScanScreen() {
   const { data: activeCycle } = useActiveCropCycleQuery(selectedField?.id);
   const { data: cycleObservations } = useObservationsQuery(activeCycle?.cycle_id);
   const [isUploading, setIsUploading] = useState(false);
+
+  // Offline Pending Scan Queue (TanStack Query)
+  const { data: pendingScans = [] } = usePendingScansQuery();
+  const enqueuePendingScanMutation = useEnqueuePendingScanMutation();
+  const removePendingScanMutation = useRemovePendingScanMutation();
+  const processPendingScanMutation = useProcessPendingScanMutation(baseUrl);
+  const [isAutoSyncingQueue, setIsAutoSyncingQueue] = useState(false);
+  const isSyncingQueueRef = useRef(false);
+
+  const readyScansCount = React.useMemo(
+    () => pendingScans.filter((item) => item.status === 'completed' && Boolean(item.prediction)).length,
+    [pendingScans]
+  );
+  const waitingScansCount = React.useMemo(
+    () => pendingScans.filter((item) => item.status === 'pending' || item.status === 'processing').length,
+    [pendingScans]
+  );
 
   // Compute local-calendar DAS & highest prior verified stage to guard against wrong model predictions
   const currentFieldDas = React.useMemo(() => {
@@ -188,11 +226,98 @@ export default function CameraScanScreen() {
   const isCameraAudioActive = playingAudioId === 'camera_guidance';
   const isResultAudioActive = playingAudioId === 'result_advice';
 
-  // ─── Inference Invocation ────────────────────────────────────────────────
+  // ─── Auto-Sync Offline Queue Whenever Internet / AI Server Becomes Online ─
+  const syncPendingScans = React.useCallback(async () => {
+    if (isSyncingQueueRef.current) return;
+    const toSync = pendingScans.filter((item) => item.status === 'pending');
+    if (toSync.length === 0) return;
+
+    isSyncingQueueRef.current = true;
+    setIsAutoSyncingQueue(true);
+    let completedAny = false;
+
+    try {
+      for (const item of toSync) {
+        try {
+          const updated = await processPendingScanMutation.mutateAsync(item);
+          if (updated?.status === 'completed') {
+            completedAny = true;
+          }
+        } catch (err) {
+          if (isConnectivityOrServerUnavailableError(err)) {
+            break;
+          }
+        }
+      }
+      if (completedAny && Platform.OS !== 'web') {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }
+    } finally {
+      isSyncingQueueRef.current = false;
+      setIsAutoSyncingQueue(false);
+    }
+  }, [pendingScans, processPendingScanMutation]);
+
+  useEffect(() => {
+    if (!isOnline) return;
+    const hasPending = pendingScans.some((item) => item.status === 'pending');
+    if (hasPending && !isSyncingQueueRef.current) {
+      syncPendingScans();
+    }
+  }, [isOnline, pendingScans, syncPendingScans]);
+
+  // If the user is currently viewing the "Saved Locally" card and background sync finishes it,
+  // automatically transition the sheet to show the completed prediction result.
+  useEffect(() => {
+    if (!queuedOfflineItem || !showResultSheet) return;
+    const matched = pendingScans.find((item) => item.id === queuedOfflineItem.id);
+    if (matched && matched.status === 'completed' && matched.prediction) {
+      setPrediction(matched.prediction);
+      setQueuedOfflineItem(null);
+      setInferenceError(null);
+      setActiveQueueItemId(matched.id);
+    }
+  }, [pendingScans, queuedOfflineItem, showResultSheet]);
+
+  // ─── Helper: Auto-Save Scan Locally When Offline / Server Unavailable ────
+  const saveScanLocallyForLater = async (imageUri: string, errorMessage?: string) => {
+    if (activeQueueItemId) {
+      const existing = pendingScans.find((item) => item.id === activeQueueItemId);
+      if (existing) {
+        setQueuedOfflineItem({ ...existing, errorMessage });
+        return existing;
+      }
+    }
+
+    const saved = await enqueuePendingScanMutation.mutateAsync({
+      imageUri,
+      base64: capturedBase64,
+      fieldId: selectedField.id,
+      fieldName: selectedField.displayName || selectedField.code,
+      fieldCode: selectedField.code,
+      cropType: 'wheat',
+      capturedAngle,
+      isAngleGood: capturedAngleGood,
+      captureSource,
+      blurResult,
+      errorMessage,
+    });
+
+    setActiveQueueItemId(saved.id);
+    setQueuedOfflineItem(saved);
+    if (Platform.OS !== 'web') {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }
+    return saved;
+  };
+
+  // ─── Inference Invocation (Explicitly Triggered by User) ─────────────────
   const runAiAnalysis = (imageUri: string) => {
     setCapturedImageUri(imageUri);
+    setHasRequestedDetection(true);
     setPrediction(null);
     setInferenceError(null);
+    setQueuedOfflineItem(null);
     setShowResultSheet(true);
 
     predictMutation.mutate(
@@ -205,20 +330,94 @@ export default function CameraScanScreen() {
         onSuccess: (data) => {
           setPrediction(data);
           setInferenceError(null);
+          setQueuedOfflineItem(null);
+          if (activeQueueItemId) {
+            removePendingScanMutation.mutate(activeQueueItemId);
+            setActiveQueueItemId(null);
+          }
         },
-        onError: (err) => {
-          setInferenceError(err.message || 'AI backend server error');
+        onError: async (err) => {
+          const msg = err.message || 'AI backend server error';
+          if (isConnectivityOrServerUnavailableError(err)) {
+            logger.warn('[NextGenYield:Scan]', 'Server unreachable during inference, saving locally:', msg);
+            setInferenceError(msg);
+            await saveScanLocallyForLater(imageUri, msg);
+          } else {
+            setInferenceError(msg);
+          }
         },
       }
     );
   };
 
-  // ─── Pre-Flight Laplacian Blur Evaluation ────────────────────────────────
+  // ─── Detect Stage Button Handler on Review Screen ────────────────────────
+  const handleDetectStagePress = async () => {
+    if (!capturedImageUri || isCheckingBlur || predictMutation.isPending || enqueuePendingScanMutation.isPending) {
+      return;
+    }
+
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+
+    setHasRequestedDetection(true);
+    setInferenceError(null);
+
+    if (!isOnline) {
+      const offlineMsg = t.serverOfflineError;
+      logger.warn('[NextGenYield:Scan]', 'AI server offline on Detect press — auto-saving scan locally');
+      setInferenceError(offlineMsg);
+      await saveScanLocallyForLater(capturedImageUri, offlineMsg);
+      return;
+    }
+
+    runAiAnalysis(capturedImageUri);
+  };
+
+  // ─── Open a Queued / Completed Scan from Offline Queue ───────────────────
+  const handleOpenQueuedScanResult = (item: PendingScanItem) => {
+    setIsQueueModalOpen(false);
+    setCapturedImageUri(item.imageUri);
+    setCapturedBase64(null);
+    setCapturedAngle(item.capturedAngle);
+    setCapturedAngleGood(item.isAngleGood);
+    setCaptureSource(item.captureSource);
+    setBlurResult(item.blurResult);
+    setIsCheckingBlur(false);
+    setHasRequestedDetection(true);
+    setActiveQueueItemId(item.id);
+
+    if (item.status === 'completed' && item.prediction) {
+      setPrediction(item.prediction);
+      setQueuedOfflineItem(null);
+      setInferenceError(null);
+    } else {
+      setPrediction(null);
+      setQueuedOfflineItem(item);
+      setInferenceError(item.errorMessage || null);
+    }
+    setShowResultSheet(true);
+  };
+
+  // ─── Pre-Flight Capture Review & Laplacian Blur Evaluation ───────────────
+  // Shows the captured image with angle & blur indicators first; waits for the
+  // user to explicitly tap "Detect Growth Stage" instead of auto-sending.
   const handleProcessCapturedImage = async (
     imageUri: string,
-    base64?: string | null
+    base64?: string | null,
+    source: CaptureSource = 'camera'
   ) => {
+    const snapAngle = downwardAngle;
+    const snapAngleGood = snapAngle >= 45 && snapAngle <= 60;
+
     setCapturedImageUri(imageUri);
+    setCapturedBase64(base64 ?? null);
+    setCapturedAngle(snapAngle);
+    setCapturedAngleGood(snapAngleGood);
+    setCaptureSource(source);
+    setHasRequestedDetection(false);
+    setQueuedOfflineItem(null);
+    setActiveQueueItemId(null);
     setPrediction(null);
     setInferenceError(null);
     setBlurResult(null);
@@ -233,11 +432,8 @@ export default function CameraScanScreen() {
       if (Platform.OS !== 'web') {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       }
-      logger.warn('[NextGenYield:Scan]', 'Blurred image flagged before inference:', measured);
-      return;
+      logger.warn('[NextGenYield:Scan]', 'Blurred image flagged during photo review:', measured);
     }
-
-    runAiAnalysis(imageUri);
   };
 
   // ─── Capture via Camera ──────────────────────────────────────────────────
@@ -254,7 +450,7 @@ export default function CameraScanScreen() {
       });
 
       if (photo?.uri) {
-        await handleProcessCapturedImage(photo.uri, photo.base64);
+        await handleProcessCapturedImage(photo.uri, photo.base64, 'camera');
       }
     } catch (err: any) {
       Alert.alert(
@@ -276,7 +472,7 @@ export default function CameraScanScreen() {
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
-        await handleProcessCapturedImage(asset.uri, asset.base64);
+        await handleProcessCapturedImage(asset.uri, asset.base64, 'gallery');
       }
     } catch (err: any) {
       Alert.alert('Gallery Error', err?.message || 'Could not open image library');
@@ -299,8 +495,13 @@ export default function CameraScanScreen() {
       confidence: prediction.confidence,
       imageUri: capturedImageUri,
       sharpnessScore: measuredSharpness,
-      angleScore: downwardAngle,
+      angleScore: capturedAngle,
     });
+
+    if (activeQueueItemId) {
+      removePendingScanMutation.mutate(activeQueueItemId);
+      setActiveQueueItemId(null);
+    }
 
     if (activeCycle?.cycle_id) {
       setIsUploading(true);
@@ -314,8 +515,8 @@ export default function CameraScanScreen() {
           stageIndex: prediction.stage_index,
           stageName: prediction.stage_name,
           confidence: prediction.confidence,
-          pitchAngleDeg: downwardAngle,
-          blurScore: measuredVariance,
+          pitchAngleDeg: Math.round(Math.max(0, Math.min(90, capturedAngle)) * 10) / 10,
+          blurScore: Math.round(Math.max(0, Math.min(9999.99, measuredVariance)) * 100) / 100,
           das,
           imageUri: capturedImageUri,
         });
@@ -418,7 +619,7 @@ export default function CameraScanScreen() {
             style={StyleSheet.absoluteFillObject}
             facing={facing}
             flash={flash}
-            active={isFocused && !showResultSheet}
+            active={isFocused && !showResultSheet && !isQueueModalOpen}
           />
         ) : null}
 
@@ -537,6 +738,40 @@ export default function CameraScanScreen() {
           </View>
         </View>
 
+        {/* ─── Saved / Offline Scans Queue Floating Banner ─── */}
+        {pendingScans.length > 0 && (
+          <View style={styles.queueBannerContainer}>
+            <TouchableOpacity
+              style={[
+                styles.queueBannerPill,
+                readyScansCount > 0 ? styles.queueBannerReady : styles.queueBannerPending,
+              ]}
+              onPress={() => setIsQueueModalOpen(true)}
+              activeOpacity={0.85}>
+              {isAutoSyncingQueue ? (
+                <ActivityIndicator size="small" color="#FFFFFF" style={{ marginRight: 6 }} />
+              ) : (
+                <Ionicons
+                  name={readyScansCount > 0 ? 'checkmark-done-circle' : 'cloud-offline-outline'}
+                  size={16}
+                  color="#FFFFFF"
+                  style={{ marginRight: 6 }}
+                />
+              )}
+              <Text style={styles.queueBannerText} numberOfLines={1}>
+                {readyScansCount > 0
+                  ? `${readyScansCount} ${
+                      readyScansCount === 1 ? t.resultsReadyBanner : t.resultsReadyBannerPlural
+                    }`
+                  : isAutoSyncingQueue
+                  ? t.savedScanStatusSyncing
+                  : `${waitingScansCount || pendingScans.length} ${t.queuedOfflineBanner}`}
+              </Text>
+              <Ionicons name="chevron-forward" size={14} color="#FFFFFF" style={{ marginLeft: 4 }} />
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* ─── Bottom Shutter & Controls ─── */}
         <View style={styles.bottomArea}>
           <View style={styles.shutterRow}>
@@ -592,14 +827,18 @@ export default function CameraScanScreen() {
           setShowResultSheet(false);
         }}>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
+          <View style={[styles.modalCard, { paddingBottom: modalBottomPadding }]}>
             <View style={styles.modalHandle} />
 
             {/* Header */}
             <View style={styles.modalHeader}>
               <View>
                 <Text style={[styles.modalTitle, { fontSize: 17 * fontMultiplier }]}>
-                  {t.cropStageResult}
+                  {!hasRequestedDetection
+                    ? t.reviewPhotoTitle
+                    : queuedOfflineItem && !prediction
+                    ? t.savedOfflineTitle
+                    : t.cropStageResult}
                 </Text>
                 <Text style={styles.modalSubtitle}>FoMo4Wheat ViT-B/14 · {selectedField.code}</Text>
               </View>
@@ -614,76 +853,257 @@ export default function CameraScanScreen() {
             </View>
 
             {/* Content Body */}
-            {isCheckingBlur ? (
-              <View style={styles.inferenceLoadingBox}>
-                <ActivityIndicator size="large" color="#16A34A" />
-                <Text style={styles.loadingTitle}>{t.blurChecking}</Text>
-                <Text style={styles.loadingSubtitle}>
-                  {isUrdu
-                    ? 'تصویر کا 2D لیپلاسین ویریئنس جانچا جا رہا ہے...'
-                    : 'Evaluating 2D Laplacian variance across canopy image...'}
-                </Text>
-              </View>
-            ) : blurResult?.isBlurry && !predictMutation.isPending && !prediction && !inferenceError ? (
-              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
+            {!hasRequestedDetection ? (
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
+                {/* Captured Photo Preview */}
                 {capturedImageUri && (
-                  <View style={styles.resultImageWrap}>
-                    <Image source={{ uri: capturedImageUri }} style={styles.resultImage} />
-                    <View style={styles.resultImageBlurBadgeFail}>
-                      <Ionicons name="warning" size={11} color="#FFFFFF" style={{ marginRight: 4 }} />
-                      <Text style={styles.resultImageTagText}>{t.blurFailedBadge}</Text>
+                  <View style={styles.reviewImageWrap}>
+                    <Image source={{ uri: capturedImageUri }} style={styles.reviewImage} />
+                    <View
+                      style={[
+                        styles.reviewImageAngleTag,
+                        captureSource === 'gallery'
+                          ? styles.reviewBadgeNeutral
+                          : capturedAngleGood
+                          ? styles.reviewBadgeGood
+                          : styles.reviewBadgeWarn,
+                      ]}>
+                      <Ionicons
+                        name={
+                          captureSource === 'gallery'
+                            ? 'images-outline'
+                            : capturedAngleGood
+                            ? 'checkmark-circle'
+                            : 'compass-outline'
+                        }
+                        size={12}
+                        color="#FFFFFF"
+                        style={{ marginRight: 4 }}
+                      />
+                      <Text style={styles.resultImageTagText}>
+                        {captureSource === 'gallery'
+                          ? isUrdu
+                            ? 'گیلری تصویر'
+                            : 'Gallery'
+                          : `${capturedAngle}°`}
+                      </Text>
                     </View>
+
+                    {!isCheckingBlur && blurResult && (
+                      <View
+                        style={
+                          blurResult.isBlurry
+                            ? styles.resultImageBlurBadgeFail
+                            : styles.resultImageBlurBadgePass
+                        }>
+                        <Ionicons
+                          name={blurResult.isBlurry ? 'warning' : 'checkmark-circle'}
+                          size={12}
+                          color="#FFFFFF"
+                          style={{ marginRight: 4 }}
+                        />
+                        <Text style={styles.resultImageTagText}>
+                          {blurResult.isBlurry ? t.blurFailedBadge : t.blurPassedBadge}
+                        </Text>
+                      </View>
+                    )}
                   </View>
                 )}
 
-                <View style={styles.blurWarningCard}>
-                  <View style={styles.blurWarningIconCircle}>
-                    <Ionicons name="eye-off-outline" size={30} color="#DC2626" />
-                  </View>
-                  <Text style={[styles.blurWarningTitleText, { fontSize: 16 * fontMultiplier }]}>
-                    {t.blurWarningTitle}
-                  </Text>
-                  <Text style={[styles.blurWarningDescText, { fontSize: 12.5 * fontMultiplier }]}>
-                    {t.blurWarningDesc}
-                  </Text>
+                {/* Quality Indicators Checklist */}
+                <View style={styles.reviewChecklistCard}>
+                  <Text style={styles.reviewChecklistTitle}>{t.reviewQualityChecklist}</Text>
 
-                  <View style={styles.blurMetricsGrid}>
-                    <View style={styles.blurMetricBox}>
-                      <Text style={styles.blurMetricLabel}>{t.blurStatusLabel}</Text>
-                      <Text style={[styles.blurMetricValue, { color: '#DC2626' }]}>
-                        {t.blurStatusBlurry}
+                  {/* 1. Angle Quality Row */}
+                  <View
+                    style={[
+                      styles.qualityIndicatorRow,
+                      captureSource === 'gallery'
+                        ? styles.qualityRowNeutral
+                        : capturedAngleGood
+                        ? styles.qualityRowPass
+                        : styles.qualityRowWarn,
+                    ]}>
+                    <View
+                      style={[
+                        styles.qualityIconCircle,
+                        captureSource === 'gallery'
+                          ? styles.qualityIconNeutral
+                          : capturedAngleGood
+                          ? styles.qualityIconPass
+                          : styles.qualityIconWarn,
+                      ]}>
+                      <Ionicons
+                        name={
+                          captureSource === 'gallery'
+                            ? 'images-outline'
+                            : capturedAngleGood
+                            ? 'checkmark-circle'
+                            : 'alert-circle'
+                        }
+                        size={18}
+                        color={
+                          captureSource === 'gallery'
+                            ? '#475569'
+                            : capturedAngleGood
+                            ? '#16A34A'
+                            : '#D97706'
+                        }
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.qualityRowLabel}>{t.reviewAngleLabel}</Text>
+                      <Text
+                        style={[
+                          styles.qualityRowValue,
+                          {
+                            color:
+                              captureSource === 'gallery'
+                                ? '#334155'
+                                : capturedAngleGood
+                                ? '#15803D'
+                                : '#B45309',
+                          },
+                        ]}>
+                        {captureSource === 'gallery'
+                          ? t.reviewAngleGallery
+                          : capturedAngleGood
+                          ? `${capturedAngle}° · ${t.reviewAngleGood}`
+                          : `${capturedAngle}° · ${
+                              capturedAngle < 45 ? t.reviewAngleTooLow : t.reviewAngleTooHigh
+                            }`}
                       </Text>
                     </View>
-                    <View style={styles.blurMetricRow}>
-                      <View style={[styles.blurMetricBox, { flex: 1 }]}>
-                        <Text style={styles.blurMetricLabel}>{t.blurLaplacianScore}</Text>
-                        <Text style={styles.blurMetricValue}>
-                          {blurResult.laplacianVariance.toFixed(1)} (min: {BLUR_VARIANCE_THRESHOLD})
+                  </View>
+
+                  {/* 2. Blur / Sharpness Quality Row */}
+                  <View
+                    style={[
+                      styles.qualityIndicatorRow,
+                      isCheckingBlur || !blurResult
+                        ? styles.qualityRowNeutral
+                        : blurResult.isBlurry
+                        ? styles.qualityRowFail
+                        : styles.qualityRowPass,
+                    ]}>
+                    <View
+                      style={[
+                        styles.qualityIconCircle,
+                        isCheckingBlur || !blurResult
+                          ? styles.qualityIconNeutral
+                          : blurResult.isBlurry
+                          ? styles.qualityIconFail
+                          : styles.qualityIconPass,
+                      ]}>
+                      {isCheckingBlur ? (
+                        <ActivityIndicator size="small" color="#16A34A" />
+                      ) : (
+                        <Ionicons
+                          name={
+                            !blurResult
+                              ? 'help-circle-outline'
+                              : blurResult.isBlurry
+                              ? 'eye-off-outline'
+                              : 'checkmark-circle'
+                          }
+                          size={18}
+                          color={
+                            !blurResult
+                              ? '#475569'
+                              : blurResult.isBlurry
+                              ? '#DC2626'
+                              : '#16A34A'
+                          }
+                        />
+                      )}
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.qualityRowLabel}>{t.reviewBlurLabel}</Text>
+                      <Text
+                        style={[
+                          styles.qualityRowValue,
+                          {
+                            color:
+                              isCheckingBlur || !blurResult
+                                ? '#334155'
+                                : blurResult.isBlurry
+                                ? '#B91C1C'
+                                : '#15803D',
+                          },
+                        ]}>
+                        {isCheckingBlur
+                          ? t.reviewBlurChecking
+                          : !blurResult
+                          ? t.reviewBlurUnavailable
+                          : blurResult.isBlurry
+                          ? t.reviewBlurBad
+                          : t.reviewBlurGood}
+                      </Text>
+                      {!isCheckingBlur && blurResult && (
+                        <Text style={styles.qualityRowMeta}>
+                          {t.blurSharpnessLabel}: {blurResult.sharpnessScore}% · {t.blurLaplacianScore}:{' '}
+                          {blurResult.laplacianVariance.toFixed(1)} (min {BLUR_VARIANCE_THRESHOLD})
                         </Text>
-                      </View>
-                      <View style={[styles.blurMetricBox, { flex: 1 }]}>
-                        <Text style={styles.blurMetricLabel}>{t.blurSharpnessLabel}</Text>
-                        <Text style={styles.blurMetricValue}>{blurResult.sharpnessScore}%</Text>
-                      </View>
+                      )}
                     </View>
                   </View>
+                </View>
 
-                  <View style={styles.blurActionsRow}>
-                    <TouchableOpacity
-                      style={styles.blurRetakePrimaryBtn}
-                      onPress={() => setShowResultSheet(false)}
-                      activeOpacity={0.85}>
-                      <Ionicons name="camera" size={17} color="#FFFFFF" style={{ marginRight: 6 }} />
-                      <Text style={styles.blurRetakePrimaryText}>{t.retakePhoto}</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={styles.blurOverrideBtn}
-                      onPress={() => capturedImageUri && runAiAnalysis(capturedImageUri)}
-                      activeOpacity={0.85}>
-                      <Text style={styles.blurOverrideText}>{t.blurAnalyzeAnyway}</Text>
-                    </TouchableOpacity>
+                {/* Offline Notice Banner when AI server is currently unreachable */}
+                {!isOnline && (
+                  <View style={styles.reviewOfflineBanner}>
+                    <Ionicons name="cloud-offline-outline" size={18} color="#B45309" style={{ marginTop: 1 }} />
+                    <Text style={styles.reviewOfflineBannerText}>{t.reviewOfflineHint}</Text>
                   </View>
+                )}
+
+                {/* Review Action Buttons */}
+                <View style={styles.reviewActionsCol}>
+                  <TouchableOpacity
+                    style={[
+                      styles.detectPrimaryBtn,
+                      blurResult?.isBlurry && styles.detectWarnBtn,
+                      (isCheckingBlur || enqueuePendingScanMutation.isPending) && { opacity: 0.65 },
+                    ]}
+                    disabled={isCheckingBlur || enqueuePendingScanMutation.isPending}
+                    onPress={handleDetectStagePress}
+                    activeOpacity={0.85}>
+                    {isCheckingBlur || enqueuePendingScanMutation.isPending ? (
+                      <>
+                        <ActivityIndicator size="small" color="#FFFFFF" style={{ marginRight: 8 }} />
+                        <Text style={styles.detectPrimaryBtnText}>
+                          {isCheckingBlur ? t.reviewBlurChecking : isUrdu ? 'محفوظ ہو رہا ہے...' : 'Saving locally...'}
+                        </Text>
+                      </>
+                    ) : (
+                      <>
+                        <Ionicons
+                          name={!isOnline ? 'cloud-upload-outline' : 'sparkles'}
+                          size={18}
+                          color="#FFFFFF"
+                          style={{ marginRight: 8 }}
+                        />
+                        <Text style={styles.detectPrimaryBtnText}>
+                          {!isOnline
+                            ? t.detectStageSavingOfflineBtn
+                            : blurResult?.isBlurry
+                            ? t.detectStageAnywayBtn
+                            : t.detectStageBtn}
+                        </Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.reviewRetakeBtn}
+                    onPress={() => {
+                      stopAudio();
+                      setShowResultSheet(false);
+                    }}
+                    activeOpacity={0.8}>
+                    <Ionicons name="camera-outline" size={17} color="#475569" style={{ marginRight: 6 }} />
+                    <Text style={styles.reviewRetakeBtnText}>{t.retakePhoto}</Text>
+                  </TouchableOpacity>
                 </View>
               </ScrollView>
             ) : predictMutation.isPending ? (
@@ -696,6 +1116,83 @@ export default function CameraScanScreen() {
                     : 'Passing 518×518 canopy patch through vision transformer layers...'}
                 </Text>
               </View>
+            ) : queuedOfflineItem && !prediction ? (
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
+                {capturedImageUri && (
+                  <View style={styles.resultImageWrap}>
+                    <Image source={{ uri: capturedImageUri }} style={styles.resultImage} />
+                    <View style={styles.resultImageTag}>
+                      <Ionicons name="cloud-offline-outline" size={11} color="#FFFFFF" style={{ marginRight: 4 }} />
+                      <Text style={styles.resultImageTagText}>{t.savedScanStatusPending}</Text>
+                    </View>
+                  </View>
+                )}
+
+                <View style={styles.offlineSavedCard}>
+                  <View style={styles.offlineSavedIconCircle}>
+                    <Ionicons name="save-outline" size={28} color="#D97706" />
+                  </View>
+                  <Text style={[styles.offlineSavedTitle, { fontSize: 16 * fontMultiplier }]}>
+                    {t.savedOfflineTitle}
+                  </Text>
+                  <Text style={[styles.offlineSavedDesc, { fontSize: 12.5 * fontMultiplier }]}>
+                    {t.savedOfflineDesc}
+                  </Text>
+
+                  {inferenceError && (
+                    <Text style={styles.offlineSavedErrorNote} numberOfLines={2}>
+                      {inferenceError} ({baseUrl})
+                    </Text>
+                  )}
+
+                  <View style={styles.errorActionsRow}>
+                    <TouchableOpacity
+                      style={styles.retryBtn}
+                      onPress={() => {
+                        refetchHealth();
+                        if (capturedImageUri) runAiAnalysis(capturedImageUri);
+                      }}
+                      activeOpacity={0.85}>
+                      <Ionicons name="refresh" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
+                      <Text style={styles.retryBtnText}>
+                        {isUrdu ? 'دوبارہ کوشش کریں' : 'Retry Now'}
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.configServerBtn}
+                      onPress={() => setIsServerSettingsOpen(true)}
+                      activeOpacity={0.85}>
+                      <Ionicons name="settings-outline" size={16} color="#16A34A" style={{ marginRight: 6 }} />
+                      <Text style={styles.configServerBtnText}>
+                        {isUrdu ? 'سرور سیٹنگز' : 'Server Settings'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={styles.offlineBottomActions}>
+                    <TouchableOpacity
+                      style={styles.offlineViewQueueBtn}
+                      onPress={() => {
+                        setShowResultSheet(false);
+                        setIsQueueModalOpen(true);
+                      }}
+                      activeOpacity={0.8}>
+                      <Ionicons name="layers-outline" size={15} color="#0F172A" style={{ marginRight: 6 }} />
+                      <Text style={styles.offlineViewQueueBtnText}>
+                        {t.savedScansQueueBtn} ({pendingScans.length})
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.offlineDoneBtn}
+                      onPress={() => setShowResultSheet(false)}
+                      activeOpacity={0.8}>
+                      <Text style={styles.offlineDoneBtnText}>{t.done}</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </ScrollView>
             ) : inferenceError ? (
               <View style={styles.errorContainer}>
                 <View style={styles.errorIconCircle}>
@@ -733,7 +1230,13 @@ export default function CameraScanScreen() {
                     <Image source={{ uri: capturedImageUri }} style={styles.resultImage} />
                     <View style={styles.resultImageTag}>
                       <Ionicons name="compass" size={11} color="#FFFFFF" style={{ marginRight: 4 }} />
-                      <Text style={styles.resultImageTagText}>{downwardAngle}° Downward Angle</Text>
+                      <Text style={styles.resultImageTagText}>
+                        {captureSource === 'gallery'
+                          ? isUrdu
+                            ? 'گیلری تصویر'
+                            : 'Gallery Photo'
+                          : `${capturedAngle}° Downward Angle`}
+                      </Text>
                     </View>
                     {blurResult && (
                       <View
@@ -1133,6 +1636,172 @@ export default function CameraScanScreen() {
               )}
             </TouchableOpacity>
           </TouchableOpacity>
+        </Modal>
+      )}
+
+      {/* ─── Offline Saved & Pending Scans Queue Modal ─── */}
+      {isQueueModalOpen && (
+        <Modal
+          visible
+          animationType="slide"
+          transparent
+          onRequestClose={() => setIsQueueModalOpen(false)}>
+          <View style={styles.modalOverlay}>
+            <View style={[styles.modalCard, { paddingBottom: modalBottomPadding }]}>
+              <View style={styles.modalHandle} />
+
+              <View style={styles.modalHeader}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.modalTitle, { fontSize: 17 * fontMultiplier }]}>
+                    {t.savedScansModalTitle}
+                  </Text>
+                  <Text style={styles.modalSubtitle}>{t.savedScansModalSub}</Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => setIsQueueModalOpen(false)}
+                  style={styles.modalCloseBtn}>
+                  <Ionicons name="close" size={20} color="#64748B" />
+                </TouchableOpacity>
+              </View>
+
+              {isOnline && waitingScansCount > 0 && (
+                <TouchableOpacity
+                  style={[styles.queueSyncAllBtn, isAutoSyncingQueue && { opacity: 0.7 }]}
+                  disabled={isAutoSyncingQueue}
+                  onPress={syncPendingScans}
+                  activeOpacity={0.85}>
+                  {isAutoSyncingQueue ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" style={{ marginRight: 6 }} />
+                  ) : (
+                    <Ionicons name="sync" size={15} color="#FFFFFF" style={{ marginRight: 6 }} />
+                  )}
+                  <Text style={styles.queueSyncAllBtnText}>
+                    {isAutoSyncingQueue ? t.savedScanStatusSyncing : t.syncAllNowBtn}
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              {pendingScans.length === 0 ? (
+                <View style={styles.queueEmptyBox}>
+                  <Ionicons name="checkmark-circle-outline" size={34} color="#94A3B8" />
+                  <Text style={styles.queueEmptyText}>{t.savedScansEmpty}</Text>
+                </View>
+              ) : (
+                <ScrollView
+                  showsVerticalScrollIndicator={false}
+                  style={{ maxHeight: 460 }}
+                  contentContainerStyle={{ paddingVertical: 12, gap: 10 }}>
+                  {pendingScans.map((item) => {
+                    const isReady = item.status === 'completed' && Boolean(item.prediction);
+                    const isProcessing = item.status === 'processing';
+                    const isFailed = item.status === 'failed';
+                    const capturedTimeStr = new Date(item.capturedAt).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    });
+
+                    return (
+                      <View
+                        key={item.id}
+                        style={[styles.queueItemCard, isReady && styles.queueItemCardReady]}>
+                        <Image source={{ uri: item.imageUri }} style={styles.queueItemThumb} />
+                        <View style={{ flex: 1, gap: 4 }}>
+                          <View style={styles.queueItemTopRow}>
+                            <Text style={styles.queueItemField} numberOfLines={1}>
+                              {item.fieldName}
+                            </Text>
+                            <Text style={styles.queueItemTime}>{capturedTimeStr}</Text>
+                          </View>
+
+                          {/* Mini Angle & Blur Meta */}
+                          <Text style={styles.queueItemMeta}>
+                            {item.captureSource === 'gallery'
+                              ? isUrdu
+                                ? 'گیلری'
+                                : 'Gallery'
+                              : `${item.capturedAngle}° ${item.isAngleGood ? '✓' : '⚠'}`}
+                            {item.blurResult
+                              ? ` · ${
+                                  item.blurResult.isBlurry
+                                    ? isUrdu
+                                      ? 'دھندلی'
+                                      : 'Blurry'
+                                    : `${item.blurResult.sharpnessScore}% ${isUrdu ? 'واضح' : 'Sharp'}`
+                                }`
+                              : ''}
+                          </Text>
+
+                          {/* Status Pill */}
+                          <View style={styles.queueItemFooterRow}>
+                            {isReady && item.prediction ? (
+                              <View style={styles.queueStatusBadgeReady}>
+                                <Ionicons name="sparkles" size={11} color="#15803D" />
+                                <Text style={styles.queueStatusTextReady}>
+                                  {item.prediction.stage_name.toUpperCase()} ·{' '}
+                                  {Math.round(item.prediction.confidence * 100)}%
+                                </Text>
+                              </View>
+                            ) : isProcessing ? (
+                              <View style={styles.queueStatusBadgeSyncing}>
+                                <ActivityIndicator size="small" color="#0369A1" />
+                                <Text style={styles.queueStatusTextSyncing}>
+                                  {t.savedScanStatusSyncing}
+                                </Text>
+                              </View>
+                            ) : isFailed ? (
+                              <View style={styles.queueStatusBadgeFailed}>
+                                <Ionicons name="alert-circle" size={11} color="#B91C1C" />
+                                <Text style={styles.queueStatusTextFailed}>
+                                  {t.savedScanStatusFailed}
+                                </Text>
+                              </View>
+                            ) : (
+                              <View style={styles.queueStatusBadgePending}>
+                                <Ionicons name="time-outline" size={11} color="#B45309" />
+                                <Text style={styles.queueStatusTextPending}>
+                                  {t.savedScanStatusPending}
+                                </Text>
+                              </View>
+                            )}
+                          </View>
+
+                          {/* Action Buttons */}
+                          <View style={styles.queueItemActions}>
+                            {isReady ? (
+                              <TouchableOpacity
+                                style={styles.queueViewResultBtn}
+                                onPress={() => handleOpenQueuedScanResult(item)}
+                                activeOpacity={0.85}>
+                                <Text style={styles.queueViewResultBtnText}>{t.viewResultBtn}</Text>
+                              </TouchableOpacity>
+                            ) : (
+                              <TouchableOpacity
+                                style={[
+                                  styles.queueDetectNowBtn,
+                                  (!isOnline || isProcessing) && { opacity: 0.5 },
+                                ]}
+                                disabled={!isOnline || isProcessing}
+                                onPress={() => processPendingScanMutation.mutate(item)}
+                                activeOpacity={0.85}>
+                                <Text style={styles.queueDetectNowBtnText}>{t.detectNowBtn}</Text>
+                              </TouchableOpacity>
+                            )}
+
+                            <TouchableOpacity
+                              style={styles.queueDeleteBtn}
+                              onPress={() => removePendingScanMutation.mutate(item.id)}
+                              activeOpacity={0.8}>
+                              <Ionicons name="trash-outline" size={15} color="#DC2626" />
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      </View>
+                    );
+                  })}
+                </ScrollView>
+              )}
+            </View>
+          </View>
         </Modal>
       )}
 
@@ -2339,5 +3008,448 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.bold,
     fontSize: 13.5,
     color: '#FFFFFF',
+  },
+
+  // ─── Floating Offline Queue Banner (Camera Screen) ───────────────────────
+  queueBannerContainer: {
+    alignItems: 'center',
+    paddingHorizontal: Spacing.md,
+    marginBottom: 8,
+    zIndex: 20,
+  },
+  queueBannerPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: Radius.full,
+    maxWidth: '92%',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.35,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  queueBannerReady: {
+    backgroundColor: '#16A34A',
+    borderWidth: 1,
+    borderColor: '#86EFAC',
+  },
+  queueBannerPending: {
+    backgroundColor: 'rgba(180, 83, 9, 0.92)',
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+  },
+  queueBannerText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 12,
+    color: '#FFFFFF',
+    flexShrink: 1,
+  },
+
+  // ─── Pre-Detection Photo Review Sheet ────────────────────────────────────
+  reviewImageWrap: {
+    height: 220,
+    borderRadius: Radius.lg,
+    overflow: 'hidden',
+    marginTop: 14,
+    position: 'relative',
+    backgroundColor: '#0F172A',
+  },
+  reviewImage: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
+  },
+  reviewImageAngleTag: {
+    position: 'absolute',
+    bottom: 8,
+    left: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  reviewBadgeGood: {
+    backgroundColor: 'rgba(22, 163, 74, 0.92)',
+  },
+  reviewBadgeWarn: {
+    backgroundColor: 'rgba(217, 119, 6, 0.92)',
+  },
+  reviewBadgeNeutral: {
+    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+  },
+  reviewChecklistCard: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 12,
+    marginTop: 12,
+    gap: 10,
+  },
+  reviewChecklistTitle: {
+    fontFamily: FontFamily.bold,
+    fontSize: 12.5,
+    color: '#0F172A',
+  },
+  qualityIndicatorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 10,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+  },
+  qualityRowPass: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#BBF7D0',
+  },
+  qualityRowWarn: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FDE68A',
+  },
+  qualityRowFail: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FECACA',
+  },
+  qualityRowNeutral: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E2E8F0',
+  },
+  qualityIconCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  qualityIconPass: {
+    backgroundColor: '#DCFCE7',
+  },
+  qualityIconWarn: {
+    backgroundColor: '#FEF3C7',
+  },
+  qualityIconFail: {
+    backgroundColor: '#FEE2E2',
+  },
+  qualityIconNeutral: {
+    backgroundColor: '#F1F5F9',
+  },
+  qualityRowLabel: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: 11,
+    color: '#64748B',
+  },
+  qualityRowValue: {
+    fontFamily: FontFamily.bold,
+    fontSize: 12.5,
+    marginTop: 1,
+  },
+  qualityRowMeta: {
+    fontFamily: FontFamily.medium,
+    fontSize: 10.5,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  reviewOfflineBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: Radius.md,
+    padding: 10,
+    marginTop: 12,
+  },
+  reviewOfflineBannerText: {
+    flex: 1,
+    fontFamily: FontFamily.medium,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: '#92400E',
+  },
+  reviewActionsCol: {
+    gap: 10,
+    marginTop: 14,
+  },
+  detectPrimaryBtn: {
+    minHeight: 50,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#16A34A',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: Radius.md,
+    ...PrimaryButtonShadow,
+  },
+  detectWarnBtn: {
+    backgroundColor: '#D97706',
+  },
+  detectPrimaryBtnText: {
+    fontFamily: FontFamily.bold,
+    color: '#FFFFFF',
+    fontSize: 14,
+  },
+  reviewRetakeBtn: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: Radius.md,
+    paddingVertical: 10,
+  },
+  reviewRetakeBtnText: {
+    fontFamily: FontFamily.bold,
+    color: '#475569',
+    fontSize: 13,
+  },
+
+  // ─── Offline Auto-Saved Confirmation Card ────────────────────────────────
+  offlineSavedCard: {
+    backgroundColor: '#FFFBEB',
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    padding: 16,
+    marginTop: 12,
+    alignItems: 'center',
+  },
+  offlineSavedIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#FEF3C7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  offlineSavedTitle: {
+    fontFamily: FontFamily.bold,
+    color: '#92400E',
+    textAlign: 'center',
+  },
+  offlineSavedDesc: {
+    fontFamily: FontFamily.medium,
+    color: '#475569',
+    textAlign: 'center',
+    marginTop: 6,
+    lineHeight: 18,
+  },
+  offlineSavedErrorNote: {
+    fontFamily: FontFamily.medium,
+    fontSize: 10.5,
+    color: '#94A3B8',
+    textAlign: 'center',
+    marginTop: 8,
+  },
+  offlineBottomActions: {
+    flexDirection: 'row',
+    gap: 10,
+    width: '100%',
+    marginTop: 12,
+  },
+  offlineViewQueueBtn: {
+    flex: 1.4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    paddingVertical: 10,
+    borderRadius: Radius.md,
+  },
+  offlineViewQueueBtnText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 12,
+    color: '#0F172A',
+  },
+  offlineDoneBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F1F5F9',
+    paddingVertical: 10,
+    borderRadius: Radius.md,
+  },
+  offlineDoneBtnText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 12,
+    color: '#475569',
+  },
+
+  // ─── Offline Saved Scans Queue Modal ─────────────────────────────────────
+  queueSyncAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#16A34A',
+    paddingVertical: 10,
+    borderRadius: Radius.md,
+    marginTop: 12,
+  },
+  queueSyncAllBtnText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 12.5,
+    color: '#FFFFFF',
+  },
+  queueEmptyBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 40,
+    gap: 8,
+  },
+  queueEmptyText: {
+    fontFamily: FontFamily.medium,
+    fontSize: 13,
+    color: '#64748B',
+  },
+  queueItemCard: {
+    flexDirection: 'row',
+    gap: 12,
+    backgroundColor: '#F8FAFC',
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 10,
+  },
+  queueItemCardReady: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#BBF7D0',
+  },
+  queueItemThumb: {
+    width: 78,
+    height: 92,
+    borderRadius: Radius.sm,
+    backgroundColor: '#E2E8F0',
+  },
+  queueItemTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 6,
+  },
+  queueItemField: {
+    fontFamily: FontFamily.bold,
+    fontSize: 13,
+    color: '#0F172A',
+    flex: 1,
+  },
+  queueItemTime: {
+    fontFamily: FontFamily.medium,
+    fontSize: 10.5,
+    color: '#64748B',
+  },
+  queueItemMeta: {
+    fontFamily: FontFamily.medium,
+    fontSize: 11,
+    color: '#475569',
+  },
+  queueItemFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  queueStatusBadgeReady: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: Radius.full,
+  },
+  queueStatusTextReady: {
+    fontFamily: FontFamily.bold,
+    fontSize: 10.5,
+    color: '#15803D',
+  },
+  queueStatusBadgePending: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: Radius.full,
+  },
+  queueStatusTextPending: {
+    fontFamily: FontFamily.bold,
+    fontSize: 10.5,
+    color: '#B45309',
+  },
+  queueStatusBadgeSyncing: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#E0F2FE',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: Radius.full,
+  },
+  queueStatusTextSyncing: {
+    fontFamily: FontFamily.bold,
+    fontSize: 10.5,
+    color: '#0369A1',
+  },
+  queueStatusBadgeFailed: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FEE2E2',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: Radius.full,
+  },
+  queueStatusTextFailed: {
+    fontFamily: FontFamily.bold,
+    fontSize: 10.5,
+    color: '#B91C1C',
+  },
+  queueItemActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
+  },
+  queueViewResultBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#16A34A',
+    paddingVertical: 7,
+    borderRadius: Radius.sm,
+  },
+  queueViewResultBtnText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 11.5,
+    color: '#FFFFFF',
+  },
+  queueDetectNowBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#0F172A',
+    paddingVertical: 7,
+    borderRadius: Radius.sm,
+  },
+  queueDetectNowBtnText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 11.5,
+    color: '#FFFFFF',
+  },
+  queueDeleteBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: Radius.sm,
+    backgroundColor: '#FEE2E2',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

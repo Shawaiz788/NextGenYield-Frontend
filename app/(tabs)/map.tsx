@@ -8,6 +8,7 @@ import {
   TextInput,
   Alert,
   KeyboardAvoidingView,
+  Keyboard,
   Platform,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -61,6 +62,23 @@ export default function FarmMapScreen() {
   const deleteFieldMutation = useDeleteFieldMutation();
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'success'>('idle');
   const [saveError, setSaveError] = useState<Error | null>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [isFieldNameFocused, setIsFieldNameFocused] = useState(false);
+  const isKeyboardOpen = keyboardHeight > 0;
+
+  React.useEffect(() => {
+    const showSub = Keyboard.addListener('keyboardDidShow', (e) => {
+      setKeyboardHeight(e.endCoordinates?.height || 0);
+    });
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => {
+      setKeyboardHeight(0);
+      setIsFieldNameFocused(false);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   const liveMapFields = React.useMemo<MapFieldItem[]>(() => {
     // Prefer full community+mine query; while loading, fall back to already-cached myFieldsQuery (which has real boundary_geojson!)
@@ -231,10 +249,11 @@ export default function FarmMapScreen() {
     if (!selectedMapField || !selectedMapField.isMine || deleteFieldMutation.isPending) return;
     const target = selectedMapField;
     confirmFieldDeletion(target.name, language === 'ur', async () => {
+      // Dismiss bottom card immediately while optimistic cache update removes the polygon from the map
+      setSelectedMapField(null);
       try {
         await deleteFieldMutation.mutateAsync(target.id);
         removeField(target.id);
-        setSelectedMapField(null);
         setToastMessage(
           language === 'ur'
             ? `${target.name} حذف کر دیا گیا ہے!`
@@ -242,6 +261,7 @@ export default function FarmMapScreen() {
         );
         setTimeout(() => setToastMessage(null), 3500);
       } catch (err: any) {
+        setSelectedMapField(target);
         Alert.alert(
           language === 'ur' ? 'حذف کرنے میں خرابی' : 'Delete Failed',
           err?.message || 'Unable to delete field. Please try again.'
@@ -304,24 +324,25 @@ export default function FarmMapScreen() {
       addNewField({
         id: createdField.field_id,
         code: createdField?.field_code || 'PK-FSD-01',
-        displayName: fieldNameInput || 'Wheat Parcel',
+        displayName: fieldNameInput.trim() || 'Wheat Parcel',
         areaAcres: acresNum,
         shapeType: selectedShape,
         soilTexture: soilTextureInput,
         coordinates: drawnCoords,
       });
 
-      setSaveStatus('success');
-      setTimeout(() => {
-        setSaveStatus('idle');
-        setIsDrawModeOpen(false);
-        setToastMessage(
-          language === 'ur'
-            ? `${fieldNameInput} محفوظ ہو گیا ہے!`
-            : `Field ${fieldNameInput} saved successfully!`
-        );
-        setTimeout(() => setToastMessage(null), 3500);
-      }, 500);
+      const savedName = fieldNameInput.trim() || 'Wheat Parcel';
+      setDrawnCoords([]);
+      setClearTrigger((prev) => prev + 1);
+      setFieldNameInput('');
+      setSaveStatus('idle');
+      setIsDrawModeOpen(false);
+      setToastMessage(
+        language === 'ur'
+          ? `${savedName} محفوظ ہو گیا ہے!`
+          : `Field ${savedName} saved successfully!`
+      );
+      setTimeout(() => setToastMessage(null), 3500);
     } catch (err: any) {
       logger.warn('Failed to save field to backend:', err.message);
       setSaveError(err);
@@ -429,7 +450,9 @@ export default function FarmMapScreen() {
       </View>
 
       {/* ─── REAL LEAFLET MAP CANVAS (Mustafa Town, Lahore) ─── */}
-      <View style={styles.mapContainer}>
+      <View
+        style={styles.mapContainer}
+        pointerEvents={isDrawModeOpen && (isKeyboardOpen || isFieldNameFocused) ? 'none' : 'auto'}>
         <RealLeafletMap
           fields={filteredFields}
           selectedFieldId={selectedMapField ? selectedMapField.id : ""}
@@ -577,9 +600,14 @@ export default function FarmMapScreen() {
       {isDrawModeOpen ? (
         /* ─── Add Field Bottom Setup Sheet (Map remains visible above) ─── */
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'position'}
-          keyboardVerticalOffset={Platform.OS === 'ios' ? 80 : 20}
-          style={styles.keyboardAvoidingWrap}>
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 80 : 0}
+          style={[
+            styles.keyboardAvoidingWrap,
+            Platform.OS === 'android' && keyboardHeight > 0
+              ? { marginBottom: Math.max(0, keyboardHeight - 56) }
+              : null,
+          ]}>
           <View style={styles.addFieldBottomPanel}>
             <View style={styles.bottomCardHandle} />
 
@@ -608,6 +636,8 @@ export default function FarmMapScreen() {
               <TextInput
                 value={fieldNameInput}
                 onChangeText={setFieldNameInput}
+                onFocus={() => setIsFieldNameFocused(true)}
+                onBlur={() => setIsFieldNameFocused(false)}
                 placeholder={language === 'ur' ? 'کھیت کا نام درج کریں (مثال: نہر والا رقبہ)' : 'Enter field name (e.g. Canal Block West)'}
                 placeholderTextColor="#94A3B8"
                 style={styles.miniTextInput}
@@ -620,13 +650,17 @@ export default function FarmMapScreen() {
                 {language === 'ur' ? 'زمین کی بناوٹ:' : 'Soil Texture:'}
               </Text>
               <View style={styles.soilChipsGroup}>
-                {['Sandy Loam', 'Clay Loam', 'Silt Loam'].map((st) => (
+                {[
+                  { key: 'Sandy Loam', labelEn: 'Sandy Loam', labelUr: 'ریتلی مٹی' },
+                  { key: 'Clay Loam', labelEn: 'Clay Loam', labelUr: 'چکنی مٹی' },
+                  { key: 'Silt Loam', labelEn: 'Silt Loam', labelUr: 'بھل مٹی' },
+                ].map((st) => (
                   <TouchableOpacity
-                    key={st}
-                    onPress={() => setSoilTextureInput(st)}
-                    style={[styles.soilChip, soilTextureInput === st && styles.soilChipActive]}>
-                    <Text style={[styles.soilChipText, soilTextureInput === st && styles.soilChipTextActive]}>
-                      {st}
+                    key={st.key}
+                    onPress={() => setSoilTextureInput(st.key)}
+                    style={[styles.soilChip, soilTextureInput === st.key && styles.soilChipActive]}>
+                    <Text style={[styles.soilChipText, soilTextureInput === st.key && styles.soilChipTextActive]}>
+                      {language === 'ur' ? st.labelUr : st.labelEn}
                     </Text>
                   </TouchableOpacity>
                 ))}

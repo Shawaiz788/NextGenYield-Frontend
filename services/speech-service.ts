@@ -13,6 +13,7 @@ export interface SpeakOptions {
 
 class SpeechService {
   private isSpeaking = false;
+  private sessionSeq = 0;
 
   /**
    * Speak arbitrary text offline using the device's native speech synthesizer.
@@ -24,9 +25,16 @@ class SpeechService {
       return;
     }
 
+    const mySession = ++this.sessionSeq;
+
     try {
       // Stop any current utterance first
-      await this.stop();
+      await Speech.stop();
+
+      // Abort if stop() or a newer speak() was called while awaiting Speech.stop()
+      if (mySession !== this.sessionSeq) {
+        return;
+      }
 
       const isUrdu = options.language === 'ur' || options.language === 'ur-PK';
       // Language code: 'ur-PK' for Pakistani Urdu, 'en-US' for English
@@ -85,6 +93,7 @@ class SpeechService {
    */
   async stop(): Promise<void> {
     try {
+      this.sessionSeq++;
       this.isSpeaking = false;
       await Speech.stop();
     } catch (err) {

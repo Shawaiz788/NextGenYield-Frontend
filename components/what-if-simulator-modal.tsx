@@ -48,9 +48,9 @@ const STAGES = [
 ];
 
 const SOIL_TEXTURES = [
-  { key: 'Sandy Loam', en: 'Sandy Loam', ur: 'ریتلی میرا' },
-  { key: 'Loam', en: 'Loam', ur: 'میرا زمین' },
-  { key: 'Clay Loam', en: 'Clay Loam', ur: 'بھاری میرا' },
+  { key: 'Sandy Loam', en: 'Sandy Loam', ur: 'ریتلی مٹی' },
+  { key: 'Loam', en: 'Loam', ur: 'زرخیز مٹی (بھل)' },
+  { key: 'Clay Loam', en: 'Clay Loam', ur: 'چکنی میرا مٹی' },
   { key: 'Clay', en: 'Clay', ur: 'چکنی مٹی' },
 ];
 

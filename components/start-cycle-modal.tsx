@@ -105,7 +105,12 @@ const FERTILIZER_TYPES = [
   { key: 'organic_urea', labelEn: 'Organic/FYM + Urea', labelUr: 'دیسی کھاد + یوریا' },
 ];
 
-const SOIL_TEXTURES = ['Sandy Loam', 'Loam', 'Clay Loam', 'Clay'];
+const SOIL_TEXTURES = [
+  { key: 'Sandy Loam', labelEn: 'Sandy Loam', labelUr: 'ریتلی مٹی' },
+  { key: 'Loam', labelEn: 'Loam', labelUr: 'زرخیز مٹی (بھل)' },
+  { key: 'Clay Loam', labelEn: 'Clay Loam', labelUr: 'چکنی میرا مٹی' },
+  { key: 'Clay', labelEn: 'Clay', labelUr: 'چکنی مٹی' },
+];
 const SOIL_FERTILITIES = [
   { key: 'poor', labelEn: 'Poor', labelUr: 'کمزور' },
   { key: 'medium', labelEn: 'Medium', labelUr: 'درمیانی' },
@@ -413,15 +418,15 @@ export function StartCycleModal({ visible, field, onClose, onSuccess }: StartCyc
               </Text>
               <View style={styles.chipsRow}>
                 {SOIL_TEXTURES.map((tex) => {
-                  const isSelected = selectedSoilTexture === tex;
+                  const isSelected = selectedSoilTexture === tex.key;
                   return (
                     <TouchableOpacity
-                      key={tex}
-                      onPress={() => setSelectedSoilTexture(tex)}
+                      key={tex.key}
+                      onPress={() => setSelectedSoilTexture(tex.key)}
                       style={[styles.companyChip, isSelected && styles.companyChipSelected]}
                       activeOpacity={0.8}>
                       <Text style={[styles.companyChipText, isSelected && styles.companyChipTextSelected]}>
-                        {tex}
+                        {language === 'ur' ? tex.labelUr : tex.labelEn}
                       </Text>
                     </TouchableOpacity>
                   );

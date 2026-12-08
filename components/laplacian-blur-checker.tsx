@@ -6,8 +6,8 @@ import { logger } from '@/services/logger';
 export const BLUR_VARIANCE_THRESHOLD = 100;
 export const SHARP_VARIANCE_THRESHOLD = 180;
 const BLUR_ANALYSIS_SIZE = 256;
-const BRIDGE_TIMEOUT_MS = 1500;
-const CHUNK_SIZE = 262144; // 256 KB per injectJavaScript call
+const BRIDGE_TIMEOUT_MS = 4500;
+const CHUNK_SIZE = 65536; // 64 KB per postMessage chunk to stay safely under native bridge limits
 
 export interface LaplacianBlurResult {
   laplacianVariance: number;
@@ -58,25 +58,51 @@ function getMimeFromUri(uri: string): string {
   return 'image/jpeg';
 }
 
-async function resolveImageDataUri(
+interface ResolvedImagePayload {
+  base64: string;
+  mime: string;
+}
+
+function parseDataUri(dataUri: string, fallbackMime: string): ResolvedImagePayload {
+  const commaIdx = dataUri.indexOf(',');
+  if (dataUri.startsWith('data:') && commaIdx !== -1) {
+    const header = dataUri.slice(5, commaIdx);
+    const semiIdx = header.indexOf(';');
+    const mime = semiIdx !== -1 ? header.slice(0, semiIdx) : header;
+    return {
+      mime: mime || fallbackMime,
+      base64: dataUri.slice(commaIdx + 1).replace(/\s+/g, ''),
+    };
+  }
+  return {
+    mime: fallbackMime,
+    base64: dataUri.replace(/\s+/g, ''),
+  };
+}
+
+async function resolveImagePayload(
   imageUri: string,
   base64?: string | null
-): Promise<string> {
+): Promise<ResolvedImagePayload> {
+  const fallbackMime = getMimeFromUri(imageUri);
+
   if (imageUri.startsWith('data:')) {
-    return imageUri;
+    return parseDataUri(imageUri, fallbackMime);
   }
   if (base64 && base64.length > 0) {
     if (base64.startsWith('data:')) {
-      return base64;
+      return parseDataUri(base64, fallbackMime);
     }
-    const mime = getMimeFromUri(imageUri);
-    return `data:${mime};base64,${base64}`;
+    return {
+      mime: fallbackMime,
+      base64: base64.replace(/\s+/g, ''),
+    };
   }
 
   // Fallback for local URIs / blob URLs when base64 is not supplied
   const response = await fetch(imageUri);
   const blob = await response.blob();
-  return new Promise<string>((resolve, reject) => {
+  const dataUri = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onloadend = () => {
       if (typeof reader.result === 'string') {
@@ -88,10 +114,13 @@ async function resolveImageDataUri(
     reader.onerror = () => reject(new Error('FileReader error while reading image'));
     reader.readAsDataURL(blob);
   });
+
+  return parseDataUri(dataUri, blob.type || fallbackMime);
 }
 
 /**
  * Self-contained HTML5 Canvas 2D Laplacian analyzer shared across Web iframe and Native WebView.
+ * Converts base64 to Blob + ObjectURL to bypass Chromium/Android WebView's ~2MB data: URL limit.
  */
 const LAPLACIAN_ANALYZER_HTML = `<!DOCTYPE html>
 <html>
@@ -100,8 +129,7 @@ const LAPLACIAN_ANALYZER_HTML = `<!DOCTYPE html>
 <script>
 (function () {
   var SIZE = ${BLUR_ANALYSIS_SIZE};
-  var chunks = [];
-  var activeRequestId = null;
+  var buffers = {};
 
   function sendToHost(payload) {
     var json = JSON.stringify(payload);
@@ -156,66 +184,139 @@ const LAPLACIAN_ANALYZER_HTML = `<!DOCTYPE html>
     return sqDiffSum / interiorCount;
   }
 
-  function analyzeSource(requestId, dataUrl) {
-    var img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = function () {
-      try {
-        var canvas = document.createElement('canvas');
-        canvas.width = SIZE;
-        canvas.height = SIZE;
-        var ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (!ctx) {
-          throw new Error('2D canvas context unavailable');
-        }
-        ctx.drawImage(img, 0, 0, SIZE, SIZE);
-        var imageData = ctx.getImageData(0, 0, SIZE, SIZE);
-        var variance = computeVarianceFromRgba(imageData.data, SIZE, SIZE);
-        img.src = '';
-        canvas.width = 0;
-        canvas.height = 0;
-        sendToHost({ type: 'blur_result', id: requestId, variance: variance });
-      } catch (err) {
-        sendToHost({
-          type: 'blur_result',
-          id: requestId,
-          error: (err && err.message) ? err.message : 'Canvas analysis failed',
-        });
+  function base64ToBlob(b64, mime) {
+    // Decode in slices so atob never hits memory spikes on large high-res camera photos
+    var sliceSize = 32768;
+    var byteArrays = [];
+    for (var offset = 0; offset < b64.length; offset += sliceSize) {
+      var slice = b64.slice(offset, offset + sliceSize);
+      var byteChars = atob(slice);
+      var byteNumbers = new Uint8Array(byteChars.length);
+      for (var i = 0; i < byteChars.length; i++) {
+        byteNumbers[i] = byteChars.charCodeAt(i);
       }
-    };
-    img.onerror = function () {
+      byteArrays.push(byteNumbers);
+    }
+    return new Blob(byteArrays, { type: mime || 'image/jpeg' });
+  }
+
+  function analyzeDrawable(requestId, drawable, cleanup) {
+    try {
+      var canvas = document.createElement('canvas');
+      canvas.width = SIZE;
+      canvas.height = SIZE;
+      var ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) {
+        throw new Error('2D canvas context unavailable');
+      }
+      ctx.drawImage(drawable, 0, 0, SIZE, SIZE);
+      var imageData = ctx.getImageData(0, 0, SIZE, SIZE);
+      var variance = computeVarianceFromRgba(imageData.data, SIZE, SIZE);
+      canvas.width = 0;
+      canvas.height = 0;
+      if (cleanup) cleanup();
+      sendToHost({ type: 'blur_result', id: requestId, variance: variance });
+    } catch (err) {
+      if (cleanup) cleanup();
       sendToHost({
         type: 'blur_result',
         id: requestId,
-        error: 'Image decode error in canvas bridge',
+        error: (err && err.message) ? err.message : 'Canvas analysis failed',
       });
-    };
-    img.src = dataUrl;
+    }
   }
 
-  window.__blurReset = function (requestId) {
-    activeRequestId = requestId;
-    chunks = [];
-  };
+  function analyzeBase64(requestId, b64, mime) {
+    var blob;
+    try {
+      blob = base64ToBlob(b64, mime);
+    } catch (err) {
+      sendToHost({
+        type: 'blur_result',
+        id: requestId,
+        error: 'Base64 decode failed: ' + ((err && err.message) ? err.message : 'unknown'),
+      });
+      return;
+    }
 
-  window.__blurAppend = function (chunk) {
-    chunks.push(chunk);
-  };
+    var diag = 'mime=' + mime + ' b64Len=' + b64.length + ' blobSize=' + blob.size + ' head=' + b64.slice(0, 12) + ' origin=' + window.location.origin;
 
-  window.__blurAnalyze = function (requestId) {
-    var dataUrl = chunks.join('');
-    chunks = [];
-    analyzeSource(requestId || activeRequestId, dataUrl);
-  };
+    function fallbackViaImage(bitmapErr) {
+      var objectUrl = null;
+      try {
+        objectUrl = URL.createObjectURL(blob);
+      } catch (e) {
+        sendToHost({
+          type: 'blur_result',
+          id: requestId,
+          error: 'createObjectURL failed (' + diag + '): ' + (e && e.message ? e.message : 'unknown'),
+        });
+        return;
+      }
 
-  window.addEventListener('message', function (event) {
+      var img = new Image();
+      img.onload = function () {
+        analyzeDrawable(requestId, img, function () {
+          img.src = '';
+          if (objectUrl) URL.revokeObjectURL(objectUrl);
+        });
+      };
+      img.onerror = function () {
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+        sendToHost({
+          type: 'blur_result',
+          id: requestId,
+          error: 'Image decode error in canvas bridge (' + diag + (bitmapErr ? '; bitmapErr=' + bitmapErr : '') + ')',
+        });
+      };
+      img.src = objectUrl;
+    }
+
+    if (typeof createImageBitmap === 'function') {
+      createImageBitmap(blob)
+        .then(function (bitmap) {
+          analyzeDrawable(requestId, bitmap, function () {
+            if (bitmap && typeof bitmap.close === 'function') bitmap.close();
+          });
+        })
+        .catch(function (err) {
+          fallbackViaImage(err && err.message ? err.message : String(err));
+        });
+      return;
+    }
+
+    fallbackViaImage('no createImageBitmap');
+  }
+
+  function handleMessage(event) {
     try {
       var msg = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
-      if (msg && msg.type === 'analyze' && msg.id && msg.src) {
-        analyzeSource(msg.id, msg.src);
+      if (!msg || !msg.type || !msg.id) return;
+
+      if (msg.type === 'start') {
+        buffers[msg.id] = { mime: msg.mime || 'image/jpeg', chunks: [] };
+      } else if (msg.type === 'chunk') {
+        if (buffers[msg.id] && typeof msg.data === 'string') {
+          buffers[msg.id].chunks.push(msg.data);
+        }
+      } else if (msg.type === 'end') {
+        var entry = buffers[msg.id];
+        delete buffers[msg.id];
+        if (!entry || entry.chunks.length === 0) {
+          sendToHost({ type: 'blur_result', id: msg.id, error: 'Empty image payload in bridge' });
+          return;
+        }
+        analyzeBase64(msg.id, entry.chunks.join(''), entry.mime);
+      } else if (msg.type === 'analyze_b64' && msg.b64) {
+        analyzeBase64(msg.id, msg.b64, msg.mime || 'image/jpeg');
       }
-    } catch (_) {}
-  });
+    } catch (err) {
+      // Ignore unrelated window messages
+    }
+  }
+
+  window.addEventListener('message', handleMessage);
+  document.addEventListener('message', handleMessage);
 
   sendToHost({ type: 'blur_bridge_ready' });
 })();
@@ -318,9 +419,9 @@ export function useLaplacianBlurChecker() {
     ): Promise<LaplacianBlurResult | null> => {
       const requestId = `blur_${Date.now()}_${++requestSeqRef.current}`;
 
-      let dataUri: string;
+      let payload: ResolvedImagePayload;
       try {
-        dataUri = await resolveImageDataUri(imageUri, base64);
+        payload = await resolveImagePayload(imageUri, base64);
       } catch (err: any) {
         logger.warn(
           '[NextGenYield:BlurCheck]',
@@ -328,6 +429,19 @@ export function useLaplacianBlurChecker() {
           err?.message || err
         );
         return null;
+      }
+
+      // If the hidden WebView/iframe is still initializing, wait briefly for ready signal
+      if (!isBridgeReadyRef.current) {
+        await new Promise<void>((r) => {
+          const started = Date.now();
+          const poll = setInterval(() => {
+            if (isBridgeReadyRef.current || Date.now() - started >= 800) {
+              clearInterval(poll);
+              r();
+            }
+          }, 50);
+        });
       }
 
       return new Promise<LaplacianBlurResult | null>((resolve) => {
@@ -346,7 +460,12 @@ export function useLaplacianBlurChecker() {
             return;
           }
           targetWindow.postMessage(
-            JSON.stringify({ type: 'analyze', id: requestId, src: dataUri }),
+            JSON.stringify({
+              type: 'analyze_b64',
+              id: requestId,
+              b64: payload.base64,
+              mime: payload.mime,
+            }),
             '*'
           );
           return;
@@ -359,12 +478,16 @@ export function useLaplacianBlurChecker() {
           return;
         }
 
-        webView.injectJavaScript(`window.__blurReset(${JSON.stringify(requestId)}); true;`);
-        for (let offset = 0; offset < dataUri.length; offset += CHUNK_SIZE) {
-          const slice = dataUri.slice(offset, offset + CHUNK_SIZE);
-          webView.injectJavaScript(`window.__blurAppend(${JSON.stringify(slice)}); true;`);
+        webView.postMessage(
+          JSON.stringify({ type: 'start', id: requestId, mime: payload.mime })
+        );
+        for (let offset = 0; offset < payload.base64.length; offset += CHUNK_SIZE) {
+          const slice = payload.base64.slice(offset, offset + CHUNK_SIZE);
+          webView.postMessage(
+            JSON.stringify({ type: 'chunk', id: requestId, data: slice })
+          );
         }
-        webView.injectJavaScript(`window.__blurAnalyze(${JSON.stringify(requestId)}); true;`);
+        webView.postMessage(JSON.stringify({ type: 'end', id: requestId }));
       });
     },
     [settleRequest]
@@ -389,7 +512,7 @@ export function useLaplacianBlurChecker() {
         <WebView
           ref={webViewRef}
           originWhitelist={['*']}
-          source={{ html: LAPLACIAN_ANALYZER_HTML }}
+          source={{ html: LAPLACIAN_ANALYZER_HTML, baseUrl: 'https://localhost' }}
           onMessage={handleWebViewMessage}
           javaScriptEnabled={true}
           domStorageEnabled={false}

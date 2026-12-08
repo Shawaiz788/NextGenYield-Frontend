@@ -344,6 +344,29 @@ export function SoilPrepGuideModal({ visible, onClose, onStartCycle }: Props) {
 
   const stageAudioId = `soil_prep_step_${currentStep.id}`;
   const isPlayingStageAudio = playingAudioId === stageAudioId;
+  const playingAudioIdRef = useRef(playingAudioId);
+  playingAudioIdRef.current = playingAudioId;
+  const stopAudioRef = useRef(stopAudio);
+  stopAudioRef.current = stopAudio;
+  const prevStepIndexRef = useRef(activeStepIndex);
+
+  // Automatically stop soil-prep audio when switching between stages or closing the guide
+  useEffect(() => {
+    const stepChanged = prevStepIndexRef.current !== activeStepIndex;
+    prevStepIndexRef.current = activeStepIndex;
+
+    if ((stepChanged || !visible) && playingAudioIdRef.current?.startsWith('soil_prep_step_')) {
+      stopAudioRef.current();
+    }
+  }, [activeStepIndex, visible]);
+
+  useEffect(() => {
+    return () => {
+      if (playingAudioIdRef.current?.startsWith('soil_prep_step_')) {
+        stopAudioRef.current();
+      }
+    };
+  }, []);
 
   const handleToggleStageAudio = () => {
     if (isPlayingStageAudio) {

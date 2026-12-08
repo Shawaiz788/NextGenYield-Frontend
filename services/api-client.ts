@@ -167,7 +167,8 @@ export interface ObservationResponseDTO {
   pitch_angle_deg: number;
   blur_score: number;
   das: number;
-  created_at: string;
+  captured_at?: string;
+  created_at?: string;
 }
 
 export interface UploadObservationParams {

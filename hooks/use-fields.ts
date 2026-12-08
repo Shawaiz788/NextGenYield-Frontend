@@ -59,6 +59,23 @@ export function useCreateFieldMutation() {
     },
     onSuccess: (savedField) => {
       logger.info('Field created successfully:', savedField.field_id);
+      const normalizedField: FieldResponseDTO = {
+        ...savedField,
+        is_mine: savedField.is_mine ?? true,
+      };
+      // Immediately update all cached field lists so the map & home UI reflect the new parcel with zero refetch delay
+      queryClient.setQueriesData<FieldResponseDTO[]>(
+        { queryKey: FIELD_QUERY_KEYS.all },
+        (old) => {
+          if (!old) return [normalizedField];
+          if (old.some((f) => f.field_id === normalizedField.field_id)) {
+            return old.map((f) =>
+              f.field_id === normalizedField.field_id ? normalizedField : f
+            );
+          }
+          return [normalizedField, ...old];
+        }
+      );
       queryClient.invalidateQueries({ queryKey: FIELD_QUERY_KEYS.all });
     },
     onError: (err) => {
@@ -80,6 +97,14 @@ export function useUpdateFieldMutation() {
     },
     onSuccess: (updated) => {
       logger.info('Field updated successfully:', updated.field_id);
+      queryClient.setQueriesData<FieldResponseDTO[]>(
+        { queryKey: FIELD_QUERY_KEYS.all },
+        (old) =>
+          old
+            ? old.map((f) => (f.field_id === updated.field_id ? { ...f, ...updated } : f))
+            : old
+      );
+      queryClient.setQueryData(FIELD_QUERY_KEYS.detail(updated.field_id), updated);
       queryClient.invalidateQueries({ queryKey: FIELD_QUERY_KEYS.all });
       queryClient.invalidateQueries({ queryKey: FIELD_QUERY_KEYS.detail(updated.field_id) });
     },
@@ -90,22 +115,48 @@ export function useUpdateFieldMutation() {
 }
 
 /**
- * TanStack Mutation Hook: Delete field parcel
+ * TanStack Mutation Hook: Delete field parcel (with instant optimistic removal + rollback on error)
  */
 export function useDeleteFieldMutation() {
   const queryClient = useQueryClient();
 
-  return useMutation<void, Error, string>({
+  return useMutation<
+    void,
+    Error,
+    string,
+    { previousQueries: [readonly unknown[], FieldResponseDTO[] | undefined][] }
+  >({
     mutationFn: async (fieldId) => {
       logger.info('Deleting field:', fieldId);
       return await api.deleteField(fieldId);
     },
+    onMutate: async (fieldId) => {
+      await queryClient.cancelQueries({ queryKey: FIELD_QUERY_KEYS.all });
+      const previousQueries = queryClient.getQueriesData<FieldResponseDTO[]>({
+        queryKey: FIELD_QUERY_KEYS.all,
+      });
+
+      // Optimistically remove the deleted field from all cached field lists immediately
+      queryClient.setQueriesData<FieldResponseDTO[]>(
+        { queryKey: FIELD_QUERY_KEYS.all },
+        (old) => (old ? old.filter((f) => f.field_id !== fieldId) : old)
+      );
+
+      return { previousQueries };
+    },
+    onError: (err, _fieldId, context) => {
+      logger.warn('Failed to delete field:', err.message);
+      if (context?.previousQueries) {
+        context.previousQueries.forEach(([queryKey, data]) => {
+          queryClient.setQueryData(queryKey, data);
+        });
+      }
+    },
     onSuccess: (_, fieldId) => {
       logger.info('Field deleted successfully:', fieldId);
-      queryClient.invalidateQueries({ queryKey: FIELD_QUERY_KEYS.all });
     },
-    onError: (err) => {
-      logger.warn('Failed to delete field:', err.message);
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: FIELD_QUERY_KEYS.all });
     },
   });
 }

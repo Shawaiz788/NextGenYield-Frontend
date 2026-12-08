@@ -63,6 +63,7 @@ export default function DashboardScreen() {
     [myInvitations]
   );
   const [isTraceExpanded, setIsTraceExpanded] = useState(false);
+  const [isFertPlanExpanded, setIsFertPlanExpanded] = useState(false);
   const [dismissedDecisionBanner, setDismissedDecisionBanner] = useState(false);
   const [inspectedStageIndex, setInspectedStageIndex] = useState<number | null>(null);
 
@@ -258,15 +259,32 @@ export default function DashboardScreen() {
     return selectedField?.currentStageIndex || 0;
   }, [liveDecision, timelineObservations, selectedField?.currentStageIndex, isCycleActive, computedDas.das]);
 
+  const latestObservationTimestamp = React.useMemo(() => {
+    if (!cycleObservations || cycleObservations.length === 0) return null;
+    // Backend returns observations ordered captured_at ASC, so pick the latest timestamp
+    let latestIso: string | null = null;
+    let latestMs = -1;
+    for (const obs of cycleObservations) {
+      const ts = obs.captured_at || obs.created_at;
+      if (!ts) continue;
+      const ms = Date.parse(ts);
+      if (!Number.isNaN(ms) && ms > latestMs) {
+        latestMs = ms;
+        latestIso = ts;
+      }
+    }
+    return latestIso;
+  }, [cycleObservations]);
+
   const scanNeed = React.useMemo(
     () =>
       evaluateScanNeed({
         isCycleActive,
         das: computedDas.das,
         liveDecision,
-        lastObservationCreatedAt: cycleObservations?.[0]?.created_at ?? null,
+        lastObservationCreatedAt: latestObservationTimestamp,
       }),
-    [isCycleActive, computedDas.das, liveDecision, cycleObservations]
+    [isCycleActive, computedDas.das, liveDecision, latestObservationTimestamp]
   );
 
   // Automatically dispatch deduplicated local notifications for scan reminders & urgent field alerts
@@ -1047,15 +1065,78 @@ export default function DashboardScreen() {
                     : (activeStageRule?.nutrient_advice_en || (activeStageRule?.critical_nutrient && activeStageRule?.critical_nutrient !== 'undefined' ? `${activeStageRule.critical_nutrient} — ${activeStageRule.primary_action}` : null) || selectedField.advisory.nutrientGuidance))}
               </Text>
               {useLiveEngineCard && liveDecision?.fertilizer_plan && (
-                <View style={styles.fertInlineSummary}>
-                  <Text style={styles.fertInlineSummaryText}>
-                    {liveDecision.fertilizer_plan.bags_summary
-                      .map((b) => `${b.bags_per_acre} ${b.name_en.split(' ')[0]}/ac (${b.total_bags} total)`)
-                      .join(' · ')}
-                  </Text>
-                  <Text style={styles.fertInlineCostText}>
-                    Est. PKR {Math.round(liveDecision.fertilizer_plan.estimated_total_cost_pkr).toLocaleString()} ({liveDecision.fertilizer_plan.area_acres} ac · prices {liveDecision.fertilizer_plan.prices_as_of})
-                  </Text>
+                <View style={styles.fertPlanBox}>
+                  <TouchableOpacity
+                    onPress={() => setIsFertPlanExpanded((v) => !v)}
+                    style={[
+                      styles.fertPlanHeader,
+                      !isFertPlanExpanded && { borderBottomWidth: 0 },
+                    ]}
+                    activeOpacity={0.75}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.fertPlanHeaderTitle}>
+                        {language === 'ur'
+                          ? `پوری فصل کے لیے کھاد (${liveDecision.fertilizer_plan.area_acres} ایکڑ)`
+                          : `Season Fertilizer Needed (${liveDecision.fertilizer_plan.area_acres} acres)`}
+                      </Text>
+                      {!isFertPlanExpanded && (
+                        <Text style={styles.fertPlanHeaderSub}>
+                          {language === 'ur'
+                            ? `تخمینی لاگت: PKR ${Math.round(liveDecision.fertilizer_plan.estimated_total_cost_pkr).toLocaleString()} · تفصیل دیکھیں`
+                            : `Est. PKR ${Math.round(liveDecision.fertilizer_plan.estimated_total_cost_pkr).toLocaleString()} · Tap to view bags`}
+                        </Text>
+                      )}
+                    </View>
+                    <Ionicons
+                      name={isFertPlanExpanded ? 'chevron-up' : 'chevron-down'}
+                      size={16}
+                      color="#15803D"
+                    />
+                  </TouchableOpacity>
+
+                  {isFertPlanExpanded && (
+                    <>
+                      <View style={styles.fertBagsList}>
+                        {liveDecision.fertilizer_plan.bags_summary.map((b) => (
+                          <View key={b.product_key} style={styles.fertBagRow}>
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.fertBagName}>
+                                {language === 'ur' ? b.name_ur : b.name_en}
+                              </Text>
+                              <Text style={styles.fertBagPerAcre}>
+                                {language === 'ur'
+                                  ? `${b.bags_per_acre} بوری فی ایکڑ`
+                                  : `${b.bags_per_acre} bags per acre`}
+                              </Text>
+                            </View>
+                            <View style={styles.fertBagTotalPill}>
+                              <Text style={styles.fertBagTotalText}>
+                                {language === 'ur'
+                                  ? `${b.total_bags} بوریاں`
+                                  : `${b.total_bags} bags`}
+                              </Text>
+                            </View>
+                          </View>
+                        ))}
+                      </View>
+
+                      <View style={styles.fertCostFooter}>
+                        <Text style={styles.fertCostLabel}>
+                          {language === 'ur' ? 'تخمینی کل لاگت' : 'Estimated Total Cost'}
+                        </Text>
+                        <View style={{ alignItems: 'flex-end' }}>
+                          <Text style={styles.fertCostValue}>
+                            PKR {Math.round(liveDecision.fertilizer_plan.estimated_total_cost_pkr).toLocaleString()}
+                          </Text>
+                          <Text style={styles.fertCostPerAcre}>
+                            {language === 'ur'
+                              ? `تقریباً ${Math.round(liveDecision.fertilizer_plan.estimated_cost_per_acre_pkr).toLocaleString()} روپے فی ایکڑ`
+                              : `~PKR ${Math.round(liveDecision.fertilizer_plan.estimated_cost_per_acre_pkr).toLocaleString()} per acre`}
+                          </Text>
+                        </View>
+                      </View>
+                    </>
+                  )}
                 </View>
               )}
             </View>
@@ -1097,72 +1178,114 @@ export default function DashboardScreen() {
               </Text>
             </View>
 
-            {/* Collapsible "Why this recommendation?" Deterministic Rule Trace */}
+            {/* Collapsible "Why this recommendation?" Rationale Card */}
             {useLiveEngineCard && liveDecision && (
               <View style={styles.traceContainer}>
                 <TouchableOpacity
                   onPress={() => setIsTraceExpanded((v) => !v)}
                   style={styles.traceToggleRow}
                   activeOpacity={0.75}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Ionicons name="shield-checkmark-outline" size={16} color="#16A34A" />
-                    <Text style={styles.traceToggleText}>
-                      {language === 'ur'
-                        ? `یہ مشورہ کیوں؟ (${liveDecision.ruleset_version})`
-                        : `Why this recommendation? (${liveDecision.ruleset_version})`}
-                    </Text>
+                  <View style={styles.traceHeaderLeft}>
+                    <View style={styles.traceIconBadge}>
+                      <Ionicons name="sparkles-outline" size={14} color="#16A34A" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.traceToggleText}>
+                        {language === 'ur' ? 'یہ مشورہ کیوں؟' : 'Why this recommendation?'}
+                      </Text>
+                      <Text style={styles.traceToggleSub}>
+                        {language === 'ur'
+                          ? 'موسم اور فصل کی حالت پر مبنی تفصیل'
+                          : 'Based on weather & crop conditions'}
+                      </Text>
+                    </View>
                   </View>
-                  <Ionicons name={isTraceExpanded ? 'chevron-up' : 'chevron-down'} size={16} color="#475569" />
+                  <View style={styles.traceChevronPill}>
+                    <Ionicons
+                      name={isTraceExpanded ? 'chevron-up' : 'chevron-down'}
+                      size={15}
+                      color="#15803D"
+                    />
+                  </View>
                 </TouchableOpacity>
 
-                {isTraceExpanded && (
-                  <View style={styles.traceBody}>
-                    <Text style={styles.traceMetricsLine}>
-                      GDD: {liveDecision.computed_indices.gdd_base0} · Kc: {liveDecision.computed_indices.kc_today} · ETc: {liveDecision.computed_indices.etc_mm_day} mm/d · VPD: {liveDecision.computed_indices.vpd_kpa ?? '--'} kPa · Gust: {liveDecision.computed_indices.max_gust_48h_kmh} km/h
-                    </Text>
-                    <Text style={styles.traceFusionNote}>
-                      {language === 'ur' ? liveDecision.stage_fusion.fusion_note_ur : liveDecision.stage_fusion.fusion_note_en}
-                    </Text>
-                    {liveDecision.decision_trace
-                      .filter((tr) => tr.status === 'APPLIED')
-                      .map((tr) => (
-                        <View key={tr.rule_id} style={styles.traceRuleRow}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                            <Text style={styles.traceRuleId}>{tr.rule_id} (T{tr.precedence_tier})</Text>
-                            <Text style={[styles.traceConfPill, tr.confidence === 'sourced' ? styles.traceConfSourced : styles.traceConfHeuristic]}>
-                              {tr.confidence.toUpperCase()}
-                            </Text>
-                          </View>
-                          <Text style={styles.traceRuleCitation}>{tr.citation}</Text>
+                {isTraceExpanded && (() => {
+                  const etc = liveDecision.computed_indices.etc_mm_day;
+                  const gust = liveDecision.computed_indices.max_gust_48h_kmh;
+                  const vpd = liveDecision.computed_indices.vpd_kpa;
+
+                  const waterNeedLabel =
+                    etc < 2.5
+                      ? (language === 'ur' ? 'کم' : 'Low')
+                      : etc <= 4.5
+                        ? (language === 'ur' ? 'درمیانی' : 'Moderate')
+                        : (language === 'ur' ? 'زیادہ' : 'High');
+
+                  const windLabel =
+                    gust < 20
+                      ? (language === 'ur' ? 'ہلکی · اسپرے محفوظ' : 'Calm · Safe to spray')
+                      : gust <= 35
+                        ? (language === 'ur' ? 'تیز ہوا · احتیاط' : 'Breezy · Use caution')
+                        : (language === 'ur' ? 'تیز آندھی · اسپرے نہ کریں' : 'Too windy · Avoid spray');
+
+                  const moistureLabel =
+                    vpd === null || vpd === undefined
+                      ? (language === 'ur' ? 'معمول کے مطابق' : 'Normal')
+                      : vpd < 0.6
+                        ? (language === 'ur' ? 'مرطوب · کنگی کا خطرہ' : 'Humid · Watch for rust')
+                        : vpd <= 1.6
+                          ? (language === 'ur' ? 'مناسب نمی' : 'Comfortable')
+                          : (language === 'ur' ? 'خشک ہوا' : 'Dry air');
+
+                  return (
+                    <View style={styles.traceBody}>
+                      {/* Plain-Language Field & Weather Summary */}
+                      <View style={styles.traceMetricsGrid}>
+                        <View style={styles.traceMetricTile}>
+                          <Text style={styles.traceMetricLabel}>
+                            {language === 'ur' ? 'پانی کی ضرورت' : 'Crop Water Need'}
+                          </Text>
+                          <Text style={styles.traceMetricValue}>{waterNeedLabel}</Text>
                         </View>
-                      ))}
-                  </View>
-                )}
+                        <View style={styles.traceMetricTile}>
+                          <Text style={styles.traceMetricLabel}>
+                            {language === 'ur' ? 'فصل کی عمر' : 'Crop Age'}
+                          </Text>
+                          <Text style={styles.traceMetricValue}>
+                            {language === 'ur'
+                              ? `دن ${computedDas.das} از 140`
+                              : `Day ${computedDas.das} of 140`}
+                          </Text>
+                        </View>
+                        <View style={styles.traceMetricTile}>
+                          <Text style={styles.traceMetricLabel}>
+                            {language === 'ur' ? 'ہوا کی صورتحال' : 'Wind Condition'}
+                          </Text>
+                          <Text style={styles.traceMetricValue}>{windLabel}</Text>
+                        </View>
+                        <View style={styles.traceMetricTile}>
+                          <Text style={styles.traceMetricLabel}>
+                            {language === 'ur' ? 'ہوا میں نمی' : 'Air Moisture'}
+                          </Text>
+                          <Text style={styles.traceMetricValue}>{moistureLabel}</Text>
+                        </View>
+                      </View>
+
+                      {/* Plain Stage Rationale Summary */}
+                      <View style={styles.traceFusionBox}>
+                        <Text style={styles.traceFusionNote}>
+                          {language === 'ur'
+                            ? liveDecision.stage_fusion.fusion_note_ur
+                            : liveDecision.stage_fusion.fusion_note_en}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })()}
               </View>
             )}
           </View>
         </View>
-
-        {/* ─── Quick Scan Action Banner ─── */}
-        <TouchableOpacity
-          onPress={() => router.push('/scan')}
-          style={styles.quickScanBanner}
-          activeOpacity={0.85}>
-          <View style={styles.quickScanLeft}>
-            <View style={styles.quickScanIconCircle}>
-              <Ionicons name="camera" size={22} color="#16A34A" />
-            </View>
-            <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={[styles.quickScanTitle, { fontSize: 15 * fontMultiplier }]}>
-                {language === 'ur' ? 'کھیت کی نئی تصویر اسکین کریں' : 'Capture Field Photo'}
-              </Text>
-              <Text style={[styles.quickScanSubtitle, { fontSize: 12 * fontMultiplier }]}>
-                {language === 'ur' ? 'AI سے گندم کا مرحلہ اور بیماری چیک کریں' : 'AI Crop Growth & Disease Verification'}
-              </Text>
-            </View>
-          </View>
-          <Ionicons name="chevron-forward" size={20} color="#16A34A" />
-        </TouchableOpacity>
 
         {/* ─── Field History Timeline ─── */}
         <View style={styles.sectionCard}>
@@ -2358,78 +2481,213 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#166534',
   },
+  fertPlanBox: {
+    marginTop: 10,
+    backgroundColor: '#FFFFFF',
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    overflow: 'hidden',
+  },
+  fertPlanHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    backgroundColor: '#F0FDF4',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderBottomWidth: 1,
+    borderBottomColor: '#DCFCE7',
+  },
+  fertPlanHeaderTitle: {
+    fontFamily: FontFamily.bold,
+    fontSize: 12,
+    color: '#15803D',
+  },
+  fertPlanHeaderSub: {
+    fontFamily: FontFamily.medium,
+    fontSize: 11,
+    color: '#475569',
+    marginTop: 2,
+  },
+  fertBagsList: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  fertBagRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 7,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+    gap: 10,
+  },
+  fertBagName: {
+    fontFamily: FontFamily.bold,
+    fontSize: 12.5,
+    color: '#0F172A',
+  },
+  fertBagPerAcre: {
+    fontFamily: FontFamily.medium,
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  fertBagTotalPill: {
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: Radius.full,
+  },
+  fertBagTotalText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 12,
+    color: '#15803D',
+  },
+  fertCostFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#F8FAFC',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+  },
+  fertCostLabel: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: 12,
+    color: '#475569',
+  },
+  fertCostValue: {
+    fontFamily: FontFamily.bold,
+    fontSize: 13.5,
+    color: '#0F172A',
+  },
+  fertCostPerAcre: {
+    fontFamily: FontFamily.medium,
+    fontSize: 10.5,
+    color: '#64748B',
+    marginTop: 1,
+  },
   traceContainer: {
     backgroundColor: '#F8FAFC',
-    borderRadius: Radius.md,
+    borderRadius: Radius.lg,
     borderWidth: 1,
     borderColor: '#E2E8F0',
     overflow: 'hidden',
+    marginTop: 4,
   },
   traceToggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 11,
+    gap: 10,
+  },
+  traceHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+  },
+  traceIconBadge: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#DCFCE7',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   traceToggleText: {
     fontFamily: FontFamily.bold,
-    fontSize: 12,
+    fontSize: 13,
     color: '#0F172A',
+  },
+  traceToggleSub: {
+    fontFamily: FontFamily.medium,
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  traceChevronPill: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   traceBody: {
     paddingHorizontal: 12,
     paddingBottom: 12,
     borderTopWidth: 1,
     borderTopColor: '#E2E8F0',
-    paddingTop: 8,
-    gap: 6,
+    paddingTop: 10,
+    gap: 8,
   },
-  traceMetricsLine: {
-    fontFamily: FontFamily.semiBold,
-    fontVariant: ['tabular-nums'],
-    fontSize: 11,
-    color: '#334155',
+  traceMetricsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
   },
-  traceFusionNote: {
-    fontFamily: FontFamily.regular,
-    fontSize: 11.5,
-    color: '#475569',
-    lineHeight: 16,
-  },
-  traceRuleRow: {
+  traceMetricTile: {
+    width: '48%',
     backgroundColor: '#FFFFFF',
     borderRadius: Radius.sm,
-    padding: 8,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    gap: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
   },
-  traceRuleId: {
-    fontFamily: FontFamily.bold,
-    fontSize: 11,
-    color: '#0F172A',
-  },
-  traceConfPill: {
-    fontFamily: FontFamily.bold,
-    fontSize: 9.5,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    overflow: 'hidden',
-  },
-  traceConfSourced: {
-    backgroundColor: '#DCFCE7',
-    color: '#15803D',
-  },
-  traceConfHeuristic: {
-    backgroundColor: '#FEF3C7',
-    color: '#B45309',
-  },
-  traceRuleCitation: {
-    fontFamily: FontFamily.regular,
+  traceMetricLabel: {
+    fontFamily: FontFamily.medium,
     fontSize: 10.5,
     color: '#64748B',
+  },
+  traceMetricValue: {
+    fontFamily: FontFamily.bold,
+    fontVariant: ['tabular-nums'],
+    fontSize: 13,
+    color: '#0F172A',
+    marginTop: 2,
+  },
+  traceFusionBox: {
+    backgroundColor: '#F0FDF4',
+    borderLeftWidth: 3,
+    borderLeftColor: '#16A34A',
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  traceFusionNote: {
+    fontFamily: FontFamily.medium,
+    fontSize: 11.5,
+    color: '#1E293B',
+    lineHeight: 17,
+  },
+  traceRuleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 7,
+    backgroundColor: '#FFFFFF',
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  traceRuleCitation: {
+    flex: 1,
+    fontFamily: FontFamily.medium,
+    fontSize: 11,
+    color: '#475569',
+    lineHeight: 16,
   },
   stageSourcePill: {
     flexDirection: 'row',

@@ -39,6 +39,14 @@ export function useUploadObservationMutation() {
     },
     onSuccess: (savedObs) => {
       logger.info('Observation uploaded successfully:', savedObs.observation_id);
+      queryClient.setQueryData<ObservationResponseDTO[]>(
+        OBSERVATION_QUERY_KEYS.byCycle(savedObs.cycle_id),
+        (old) => {
+          if (!old) return [savedObs];
+          if (old.some((o) => o.observation_id === savedObs.observation_id)) return old;
+          return [...old, savedObs];
+        }
+      );
       queryClient.invalidateQueries({ queryKey: OBSERVATION_QUERY_KEYS.byCycle(savedObs.cycle_id) });
       queryClient.invalidateQueries({ queryKey: ['fieldDecision'] });
       queryClient.invalidateQueries({ queryKey: ['fields'] });
