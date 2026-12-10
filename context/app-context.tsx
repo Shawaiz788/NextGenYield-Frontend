@@ -171,6 +171,7 @@ export interface MapFieldItem {
   ownerName?: string;
   ownerDistrict?: string;
   ownerId?: string;
+  ownerIsPublic?: boolean;
 }
 
 export interface NewFieldInput {
@@ -185,6 +186,7 @@ export interface NewFieldInput {
   ownerName?: string;
   ownerDistrict?: string;
   ownerId?: string;
+  ownerIsPublic?: boolean;
 }
 
 export interface StartCycleInput {

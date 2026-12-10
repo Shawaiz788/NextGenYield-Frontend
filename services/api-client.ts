@@ -21,6 +21,7 @@ export interface UserProfileDTO {
   role: string;
   district: string;
   language_pref: string;
+  is_profile_public?: boolean;
   created_at: string;
 }
 
@@ -66,6 +67,7 @@ export interface FieldResponseDTO {
   owner_id?: string;
   owner_name?: string;
   owner_district?: string;
+  owner_is_public?: boolean;
   is_mine?: boolean;
   field_name: string;
   shape_type: string;
@@ -145,6 +147,7 @@ export interface CycleResponseDTO {
   wheat_variety: string;
   seed_company: string;
   fertilizer_company: string;
+  fertilizer_type?: string | null;
   sowing_method: string;
   sowing_date: string;
   target_harvest_date: string;
@@ -850,6 +853,18 @@ class ApiClient {
 
   async getMe(): Promise<UserProfileDTO> {
     return this.request<UserProfileDTO>('/auth/me');
+  }
+
+  async updateMe(data: {
+    full_name?: string;
+    district?: string;
+    language_pref?: string;
+    is_profile_public?: boolean;
+  }): Promise<UserProfileDTO> {
+    return this.request<UserProfileDTO>('/auth/me', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
   }
 
   // --- Fields Endpoints ---

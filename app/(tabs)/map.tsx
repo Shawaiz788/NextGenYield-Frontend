@@ -136,6 +136,7 @@ export default function FarmMapScreen() {
         ownerName: f.owner_name,
         ownerDistrict: f.owner_district,
         ownerId: f.owner_id || f.user_id,
+        ownerIsPublic: f.owner_is_public !== false,
         shapeType: (f.shape_type as any) || (contextField as any)?.shapeType || 'polygon',
         cycleStatus: isCycleActive ? 'active' : 'not_started',
         coordinates: coords,
@@ -809,7 +810,57 @@ export default function FarmMapScreen() {
                 </View>
               </View>
 
-              {/* Action Buttons: View Profile & Chat */}
+              {/* Primary Action: View Full Field History & Cycle Details (if owner's profile is Public) */}
+              {selectedMapField.ownerIsPublic !== false ? (
+                <TouchableOpacity
+                  onPress={() => {
+                    router.push({
+                      pathname: '/field-profile',
+                      params: {
+                        fieldId: selectedMapField.id,
+                        readOnly: '1',
+                        ownerName: selectedMapField.ownerName || '',
+                        ownerDistrict: selectedMapField.ownerDistrict || '',
+                      },
+                    } as any);
+                  }}
+                  style={[styles.inspectBtn, { backgroundColor: '#0F172A', marginBottom: 8 }]}
+                  activeOpacity={0.85}>
+                  <Ionicons name="document-text-outline" size={17} color="#FFFFFF" style={{ marginRight: 6 }} />
+                  <Text style={[styles.inspectBtnText, { fontSize: 13.5 * fontMultiplier }]}>
+                    {language === 'ur' ? 'کھیت کا ریکارڈ اور تفصیل دیکھیں' : 'View Field History & Details'}
+                  </Text>
+                </TouchableOpacity>
+              ) : (
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                    backgroundColor: '#F1F5F9',
+                    borderWidth: 1,
+                    borderColor: '#E2E8F0',
+                    borderRadius: Radius.md,
+                    paddingVertical: 10,
+                    paddingHorizontal: 12,
+                    marginBottom: 8,
+                  }}>
+                  <Ionicons name="lock-closed-outline" size={15} color="#64748B" />
+                  <Text
+                    style={{
+                      fontFamily: FontFamily.semiBold,
+                      fontSize: 12,
+                      color: '#475569',
+                    }}>
+                    {language === 'ur'
+                      ? 'نجی پروفائل · مالک نے کھیت کی تاریخ پوشیدہ رکھی ہے'
+                      : 'Private Profile · Field history hidden by owner'}
+                  </Text>
+                </View>
+              )}
+
+              {/* Secondary Action Buttons: View Farmer Profile & Chat */}
               <View style={styles.selectedFieldActionsRow}>
                 <TouchableOpacity
                   onPress={() => {

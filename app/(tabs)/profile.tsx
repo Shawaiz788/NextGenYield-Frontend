@@ -23,6 +23,7 @@ import { AccessibilityControls } from '@/components/accessibility-bar';
 import { FarmTeamModal } from '@/components/farm-team-manager';
 import { SoilPrepGuideModal } from '@/components/soil-prep-guide';
 import { useMyInvitationsQuery } from '@/hooks/use-employees';
+import { useCurrentUserProfileQuery, useUpdateProfileMutation } from '@/hooks/use-auth-mutations';
 
 export default function ProfileScreen() {
   const {
@@ -45,6 +46,33 @@ export default function ProfileScreen() {
   const [isSoilPrepOpen, setIsSoilPrepOpen] = useState<boolean>(false);
 
   const { data: myInvitations } = useMyInvitationsQuery(true);
+  const { data: liveUserProfile } = useCurrentUserProfileQuery();
+  const updateProfileMutation = useUpdateProfileMutation();
+  const [isProfilePublic, setIsProfilePublic] = useState<boolean>(true);
+
+  useEffect(() => {
+    if (liveUserProfile && typeof liveUserProfile.is_profile_public === 'boolean') {
+      setIsProfilePublic(liveUserProfile.is_profile_public);
+    }
+  }, [liveUserProfile?.is_profile_public]);
+
+  const handleToggleProfileVisibility = (nextPublic: boolean) => {
+    const prev = isProfilePublic;
+    setIsProfilePublic(nextPublic);
+    updateProfileMutation.mutate(
+      { is_profile_public: nextPublic },
+      {
+        onError: (err) => {
+          setIsProfilePublic(prev);
+          Alert.alert(
+            isUrdu ? 'رازداری اپڈیٹ نہیں ہو سکی' : 'Could Not Update Privacy',
+            err?.message || (isUrdu ? 'براہ کرم دوبارہ کوشش کریں۔' : 'Please try again.')
+          );
+        },
+      }
+    );
+  };
+
   const pendingInvitationsCount = React.useMemo(
     () => (myInvitations || []).filter((inv) => inv.status === 'invited').length,
     [myInvitations]
@@ -555,6 +583,53 @@ export default function ProfileScreen() {
                 {fontScale === 'large' ? 'Set Normal' : 'Enlarge Font'}
               </Text>
             </TouchableOpacity>
+          </View>
+
+          <View style={styles.cardDivider} />
+
+          {/* Public / Private Profile & Field History Visibility Row */}
+          <View style={styles.settingItemRow}>
+            <View style={[styles.settingItemLeft, { flex: 1, marginRight: 10 }]}>
+              <View
+                style={[
+                  styles.settingIconWrap,
+                  { backgroundColor: isProfilePublic ? '#DCFCE7' : '#F1F5F9' },
+                ]}>
+                <Ionicons
+                  name={isProfilePublic ? 'globe-outline' : 'lock-closed-outline'}
+                  size={18}
+                  color={isProfilePublic ? '#16A34A' : '#475569'}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.settingItemTitle}>
+                  {isUrdu
+                    ? isProfilePublic
+                      ? 'عوامی پروفائل (Public)'
+                      : 'نجی پروفائل (Private)'
+                    : isProfilePublic
+                      ? 'Public Profile'
+                      : 'Private Profile'}
+                </Text>
+                <Text style={styles.settingItemSub}>
+                  {isProfilePublic
+                    ? (isUrdu
+                        ? 'ہمسایہ کسان نقشے پر آپ کے کھیت کی تاریخ دیکھ سکتے ہیں'
+                        : 'Other farmers can view your field history on the map')
+                    : (isUrdu
+                        ? 'نقشے پر آپ کے کھیت کی تاریخ دوسروں سے پوشیدہ ہے'
+                        : 'Your field history is hidden from other farmers on the map')}
+                </Text>
+              </View>
+            </View>
+
+            <Switch
+              value={isProfilePublic}
+              onValueChange={handleToggleProfileVisibility}
+              disabled={updateProfileMutation.isPending}
+              trackColor={{ false: '#CBD5E1', true: '#86EFAC' }}
+              thumbColor={isProfilePublic ? '#16A34A' : '#64748B'}
+            />
           </View>
         </View>
 
