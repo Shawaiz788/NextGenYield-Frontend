@@ -167,9 +167,9 @@ export default function DashboardScreen() {
         const formattedDate =
           parsedDate && !Number.isNaN(parsedDate.getTime())
             ? parsedDate.toLocaleDateString(language === 'ur' ? 'ur-PK' : 'en-US', {
-                month: 'short',
-                day: 'numeric',
-              })
+              month: 'short',
+              day: 'numeric',
+            })
             : '';
         return {
           id: obs.observation_id,
@@ -209,8 +209,8 @@ export default function DashboardScreen() {
     const rawDate =
       activeCycle?.sowing_date ||
       (selectedField?.sowingDate &&
-      selectedField.sowingDate !== 'In Season' &&
-      selectedField.sowingDate !== 'Not Started'
+        selectedField.sowingDate !== 'In Season' &&
+        selectedField.sowingDate !== 'Not Started'
         ? selectedField.sowingDate
         : null);
 
@@ -430,7 +430,7 @@ export default function DashboardScreen() {
               activeOpacity={0.7}>
               <Ionicons name="add" size={16} color="#16A34A" />
               <Text style={[styles.addFieldText, { fontSize: 11 * fontMultiplier }]}>
-                {language === 'ur' ? 'نیا کھیت' : '+ Add Field'}
+                {language === 'ur' ? 'نیا کھیت' : 'Add Field'}
               </Text>
             </TouchableOpacity>
           </ScrollView>
@@ -660,708 +660,708 @@ export default function DashboardScreen() {
           <>
             {/* ─── Hero Command Center: Growth Stage Card ─── */}
             <View style={styles.heroCard}>
-            {/* Top accent bar matching stage color */}
-            <View style={[styles.stageAccentBar, { backgroundColor: currentStage.color }]} />
+              {/* Top accent bar matching stage color */}
+              <View style={[styles.stageAccentBar, { backgroundColor: currentStage.color }]} />
 
-            <View style={styles.heroCardContent}>
-              {/* Card Meta Row */}
-              <View style={styles.stageHeader}>
-                <View style={{ flex: 1 }}>
-                  <View style={styles.stageStatusPillRow}>
-                    <View style={[styles.stageLiveDot, { backgroundColor: currentStage.color }]} />
-                    <Text style={styles.stageCardOverline}>
-                      {language === 'ur' ? 'موجودہ مرحلہ نمو' : 'CURRENT GROWTH STAGE'}
-                    </Text>
-                  </View>
-                  <Text style={[styles.stageName, { color: currentStage.color, fontSize: 26 * fontMultiplier }]}>
-                    {stageNames[displayedStageIndex]}
-                  </Text>
-                </View>
-
-                <View style={styles.stageMeta}>
-                  <View style={[styles.stageBadge, { backgroundColor: currentStage.lightBg }]}>
-                    <Text style={[styles.stageBadgeText, { color: currentStage.color }]}>
-                      {t.stagePrefix} {displayedStage.index + 1} {t.ofSix}
-                    </Text>
-                  </View>
-                  <View style={styles.dasBadge}>
-                    <Ionicons name="calendar-outline" size={11} color="#64748B" style={{ marginRight: 3 }} />
-                    <Text style={styles.dasText}>
-                      {computedDas.label}
-                    </Text>
-                  </View>
-                </View>
-              </View>
-
-              {/* Stage Verification Indicator (AI Vision Verified vs. Calendar/Weather Estimate) */}
-              <View
-                style={[
-                  styles.stageSourcePill,
-                  scanNeed.isUsingEstimate ? styles.stageSourcePillEstimate : styles.stageSourcePillVerified,
-                ]}>
-                <Ionicons
-                  name={scanNeed.isUsingEstimate ? 'information-circle-outline' : 'checkmark-circle'}
-                  size={15}
-                  color={scanNeed.isUsingEstimate ? '#B45309' : '#15803D'}
-                />
-                <Text
-                  style={[
-                    styles.stageSourceText,
-                    scanNeed.isUsingEstimate ? { color: '#92400E' } : { color: '#166534' },
-                  ]}>
-                  {scanNeed.isUsingEstimate
-                    ? language === 'ur'
-                      ? 'اندازاً مرحلہ — حالیہ فصل کی تصویر موجود نہیں'
-                      : 'Estimated Stage — No recent crop photo submitted'
-                    : language === 'ur'
-                      ? 'فصل کی تصویر سے تصدیق شدہ (AI ماڈل)'
-                      : scanNeed.lastScanAgeDays === 0
-                        ? 'Verified by Crop Photo · Today'
-                        : scanNeed.lastScanAgeDays !== null
-                          ? `Verified by Crop Photo · ${scanNeed.lastScanAgeDays}d ago`
-                          : 'Verified by Crop Photo'}
-                </Text>
-              </View>
-
-              {/* Proactive Scan Prompt Banner when the app determines a fresh crop check is needed */}
-              {scanNeed.scanNeeded && (
-                <View style={styles.scanPromptCard}>
-                  <View style={styles.scanPromptLeft}>
-                    <View style={styles.scanPromptIconBox}>
-                      <Ionicons name="camera-outline" size={18} color="#B45309" />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.scanPromptTitle}>
-                        {language === 'ur' ? 'فصل کا مرحلہ چیک کریں' : 'Crop Photo Recommended'}
+              <View style={styles.heroCardContent}>
+                {/* Card Meta Row */}
+                <View style={styles.stageHeader}>
+                  <View style={{ flex: 1 }}>
+                    <View style={styles.stageStatusPillRow}>
+                      <View style={[styles.stageLiveDot, { backgroundColor: currentStage.color }]} />
+                      <Text style={styles.stageCardOverline}>
+                        {language === 'ur' ? 'موجودہ مرحلہ نمو' : 'CURRENT GROWTH STAGE'}
                       </Text>
-                      <Text style={styles.scanPromptBody}>
-                        {language === 'ur' ? scanNeed.reasonUr : scanNeed.reasonEn}
+                    </View>
+                    <Text style={[styles.stageName, { color: currentStage.color, fontSize: 26 * fontMultiplier }]}>
+                      {stageNames[displayedStageIndex]}
+                    </Text>
+                  </View>
+
+                  <View style={styles.stageMeta}>
+                    <View style={[styles.stageBadge, { backgroundColor: currentStage.lightBg }]}>
+                      <Text style={[styles.stageBadgeText, { color: currentStage.color }]}>
+                        {t.stagePrefix} {displayedStage.index + 1} {t.ofSix}
+                      </Text>
+                    </View>
+                    <View style={styles.dasBadge}>
+                      <Ionicons name="calendar-outline" size={11} color="#64748B" style={{ marginRight: 3 }} />
+                      <Text style={styles.dasText}>
+                        {computedDas.label}
                       </Text>
                     </View>
                   </View>
-                  <TouchableOpacity
-                    onPress={() => router.push('/scan')}
-                    style={styles.scanPromptBtn}
-                    activeOpacity={0.85}>
-                    <Ionicons name="camera" size={15} color="#FFFFFF" />
-                    <Text style={styles.scanPromptBtnText}>
-                      {language === 'ur' ? 'ابھی اسکین کریں' : 'Scan Crop Now'}
-                    </Text>
-                  </TouchableOpacity>
                 </View>
-              )}
 
-              {/* Stage Description */}
-              <Text style={[styles.stageSummaryText, { fontSize: 13.5 * fontMultiplier, lineHeight: 20 * fontMultiplier }]}>
-                {stageDescs[displayedStageIndex]}
-              </Text>
-
-              {/* Interactive 6-step connected progress bar */}
-              <View style={styles.progressContainer}>
-                {/* Background track */}
-                <View style={styles.progressTrack} />
-                {/* Filled track up to current active stage */}
+                {/* Stage Verification Indicator (AI Vision Verified vs. Calendar/Weather Estimate) */}
                 <View
                   style={[
-                    styles.progressFill,
-                    {
-                      width: `${(activeStageIndex / 5) * 100}%`,
-                      backgroundColor: currentStage.color,
-                    },
-                  ]}
-                />
+                    styles.stageSourcePill,
+                    scanNeed.isUsingEstimate ? styles.stageSourcePillEstimate : styles.stageSourcePillVerified,
+                  ]}>
+                  <Ionicons
+                    name={scanNeed.isUsingEstimate ? 'information-circle-outline' : 'checkmark-circle'}
+                    size={15}
+                    color={scanNeed.isUsingEstimate ? '#B45309' : '#15803D'}
+                  />
+                  <Text
+                    style={[
+                      styles.stageSourceText,
+                      scanNeed.isUsingEstimate ? { color: '#92400E' } : { color: '#166534' },
+                    ]}>
+                    {scanNeed.isUsingEstimate
+                      ? language === 'ur'
+                        ? 'اندازاً مرحلہ — حالیہ فصل کی تصویر موجود نہیں'
+                        : 'Estimated Stage — No recent crop photo submitted'
+                      : language === 'ur'
+                        ? 'فصل کی تصویر سے تصدیق شدہ (AI ماڈل)'
+                        : scanNeed.lastScanAgeDays === 0
+                          ? 'Verified by Crop Photo · Today'
+                          : scanNeed.lastScanAgeDays !== null
+                            ? `Verified by Crop Photo · ${scanNeed.lastScanAgeDays}d ago`
+                            : 'Verified by Crop Photo'}
+                  </Text>
+                </View>
 
-                {/* Stage Steps */}
-                <View style={styles.stepTrack}>
-                  {STAGE_CONFIG.map((stage, idx) => {
-                    const isPast = idx < activeStageIndex;
-                    const isCurrent = idx === activeStageIndex;
-                    const isSelected = idx === displayedStageIndex;
-
-                    return (
-                      <TouchableOpacity
-                        key={stage.key}
-                        onPress={() => setInspectedStageIndex(idx)}
-                        style={styles.stepItem}
-                        activeOpacity={0.7}>
-                        <View
-                          style={[
-                            styles.stepDot,
-                            isCurrent && {
-                              backgroundColor: stage.color,
-                              borderColor: '#FFFFFF',
-                              borderWidth: 2.5,
-                              width: 26,
-                              height: 26,
-                              borderRadius: 13,
-                              shadowColor: stage.color,
-                              shadowOffset: { width: 0, height: 2 },
-                              shadowOpacity: 0.35,
-                              shadowRadius: 4,
-                              elevation: 4,
-                            },
-                            isPast && { backgroundColor: theme.primary },
-                            !isPast && !isCurrent && { backgroundColor: '#E2E8F0' },
-                            isSelected && !isCurrent && { borderWidth: 2, borderColor: stage.color },
-                          ]}>
-                          {isPast ? (
-                            <Ionicons name="checkmark" size={11} color="#FFFFFF" />
-                          ) : (
-                            <Text style={[styles.stepDotNum, isCurrent && { color: '#FFFFFF' }]}>
-                              {idx + 1}
-                            </Text>
-                          )}
-                        </View>
-                        <Text
-                          numberOfLines={1}
-                          style={[
-                            styles.stepLabel,
-                            isCurrent && { color: stage.color, fontFamily: FontFamily.bold },
-                            isSelected && !isCurrent && { color: '#0F172A', fontFamily: FontFamily.semiBold },
-                            { fontSize: 9.5 * fontMultiplier },
-                          ]}>
-                          {language === 'ur' ? `${idx + 1}` : stage.name}
+                {/* Proactive Scan Prompt Banner when the app determines a fresh crop check is needed */}
+                {scanNeed.scanNeeded && (
+                  <View style={styles.scanPromptCard}>
+                    <View style={styles.scanPromptLeft}>
+                      <View style={styles.scanPromptIconBox}>
+                        <Ionicons name="camera-outline" size={18} color="#B45309" />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.scanPromptTitle}>
+                          {language === 'ur' ? 'فصل کا مرحلہ چیک کریں' : 'Crop Photo Recommended'}
                         </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
-
-              {/* ─── Regional Weather & Forecast Grid ─── */}
-              <View style={styles.telemetryGrid}>
-                {/* 1. Temperature */}
-                <View style={styles.telemetryItem}>
-                  <View style={[styles.telemetryIcon, { backgroundColor: '#FEF3C7' }]}>
-                    <Ionicons name="thermometer" size={15} color="#D97706" />
+                        <Text style={styles.scanPromptBody}>
+                          {language === 'ur' ? scanNeed.reasonUr : scanNeed.reasonEn}
+                        </Text>
+                      </View>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => router.push('/scan')}
+                      style={styles.scanPromptBtn}
+                      activeOpacity={0.85}>
+                      <Ionicons name="camera" size={15} color="#FFFFFF" />
+                      <Text style={styles.scanPromptBtnText}>
+                        {language === 'ur' ? 'ابھی اسکین کریں' : 'Scan Crop Now'}
+                      </Text>
+                    </TouchableOpacity>
                   </View>
-                  <Text numberOfLines={1} style={[styles.telemetryValue, { fontSize: 12.5 * fontMultiplier }]}>
-                    {fieldWeather ? `${fieldWeather.temperatureC}°C` : isWeatherLoading ? '...' : '--'}
-                  </Text>
-                  <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.telemetryLabel, { fontSize: 9.5 * fontMultiplier }]}>
-                    {fieldWeather
-                      ? (language === 'ur' ? fieldWeather.conditionUr : fieldWeather.conditionEn)
-                      : (language === 'ur' ? 'درجہ حرارت' : 'Temp')}
-                  </Text>
+                )}
+
+                {/* Stage Description */}
+                <Text style={[styles.stageSummaryText, { fontSize: 13.5 * fontMultiplier, lineHeight: 20 * fontMultiplier }]}>
+                  {stageDescs[displayedStageIndex]}
+                </Text>
+
+                {/* Interactive 6-step connected progress bar */}
+                <View style={styles.progressContainer}>
+                  {/* Background track */}
+                  <View style={styles.progressTrack} />
+                  {/* Filled track up to current active stage */}
+                  <View
+                    style={[
+                      styles.progressFill,
+                      {
+                        width: `${(activeStageIndex / 5) * 100}%`,
+                        backgroundColor: currentStage.color,
+                      },
+                    ]}
+                  />
+
+                  {/* Stage Steps */}
+                  <View style={styles.stepTrack}>
+                    {STAGE_CONFIG.map((stage, idx) => {
+                      const isPast = idx < activeStageIndex;
+                      const isCurrent = idx === activeStageIndex;
+                      const isSelected = idx === displayedStageIndex;
+
+                      return (
+                        <TouchableOpacity
+                          key={stage.key}
+                          onPress={() => setInspectedStageIndex(idx)}
+                          style={styles.stepItem}
+                          activeOpacity={0.7}>
+                          <View
+                            style={[
+                              styles.stepDot,
+                              isCurrent && {
+                                backgroundColor: stage.color,
+                                borderColor: '#FFFFFF',
+                                borderWidth: 2.5,
+                                width: 26,
+                                height: 26,
+                                borderRadius: 13,
+                                shadowColor: stage.color,
+                                shadowOffset: { width: 0, height: 2 },
+                                shadowOpacity: 0.35,
+                                shadowRadius: 4,
+                                elevation: 4,
+                              },
+                              isPast && { backgroundColor: theme.primary },
+                              !isPast && !isCurrent && { backgroundColor: '#E2E8F0' },
+                              isSelected && !isCurrent && { borderWidth: 2, borderColor: stage.color },
+                            ]}>
+                            {isPast ? (
+                              <Ionicons name="checkmark" size={11} color="#FFFFFF" />
+                            ) : (
+                              <Text style={[styles.stepDotNum, isCurrent && { color: '#FFFFFF' }]}>
+                                {idx + 1}
+                              </Text>
+                            )}
+                          </View>
+                          <Text
+                            numberOfLines={1}
+                            style={[
+                              styles.stepLabel,
+                              isCurrent && { color: stage.color, fontFamily: FontFamily.bold },
+                              isSelected && !isCurrent && { color: '#0F172A', fontFamily: FontFamily.semiBold },
+                              { fontSize: 9.5 * fontMultiplier },
+                            ]}>
+                            {language === 'ur' ? `${idx + 1}` : stage.name}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
                 </View>
 
-                <View style={styles.telemetryDivider} />
-
-                {/* 2. Humidity */}
-                <View style={styles.telemetryItem}>
-                  <View style={[styles.telemetryIcon, { backgroundColor: '#EDE9FE' }]}>
-                    <Ionicons name="water-outline" size={15} color="#7C3AED" />
+                {/* ─── Regional Weather & Forecast Grid ─── */}
+                <View style={styles.telemetryGrid}>
+                  {/* 1. Temperature */}
+                  <View style={styles.telemetryItem}>
+                    <View style={[styles.telemetryIcon, { backgroundColor: '#FEF3C7' }]}>
+                      <Ionicons name="thermometer" size={15} color="#D97706" />
+                    </View>
+                    <Text numberOfLines={1} style={[styles.telemetryValue, { fontSize: 12.5 * fontMultiplier }]}>
+                      {fieldWeather ? `${fieldWeather.temperatureC}°C` : isWeatherLoading ? '...' : '--'}
+                    </Text>
+                    <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.telemetryLabel, { fontSize: 9.5 * fontMultiplier }]}>
+                      {fieldWeather
+                        ? (language === 'ur' ? fieldWeather.conditionUr : fieldWeather.conditionEn)
+                        : (language === 'ur' ? 'درجہ حرارت' : 'Temp')}
+                    </Text>
                   </View>
-                  <Text numberOfLines={1} style={[styles.telemetryValue, { fontSize: 12.5 * fontMultiplier }]}>
-                    {fieldWeather ? `${fieldWeather.humidityPct}%` : isWeatherLoading ? '...' : '--'}
-                  </Text>
-                  <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.telemetryLabel, { fontSize: 9.5 * fontMultiplier }]}>
-                    {language === 'ur' ? 'نمی' : 'Humidity'}
-                  </Text>
-                </View>
 
-                <View style={styles.telemetryDivider} />
+                  <View style={styles.telemetryDivider} />
 
-                {/* 3. Wind Speed */}
-                <View style={styles.telemetryItem}>
-                  <View style={[styles.telemetryIcon, { backgroundColor: '#E0F2FE' }]}>
-                    <MaterialCommunityIcons name="weather-windy" size={15} color="#0284C7" />
+                  {/* 2. Humidity */}
+                  <View style={styles.telemetryItem}>
+                    <View style={[styles.telemetryIcon, { backgroundColor: '#EDE9FE' }]}>
+                      <Ionicons name="water-outline" size={15} color="#7C3AED" />
+                    </View>
+                    <Text numberOfLines={1} style={[styles.telemetryValue, { fontSize: 12.5 * fontMultiplier }]}>
+                      {fieldWeather ? `${fieldWeather.humidityPct}%` : isWeatherLoading ? '...' : '--'}
+                    </Text>
+                    <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.telemetryLabel, { fontSize: 9.5 * fontMultiplier }]}>
+                      {language === 'ur' ? 'نمی' : 'Humidity'}
+                    </Text>
                   </View>
-                  <Text numberOfLines={1} style={[styles.telemetryValue, { fontSize: 12.5 * fontMultiplier }]}>
-                    {fieldWeather ? `${fieldWeather.windSpeedKmh} km/h` : isWeatherLoading ? '...' : '--'}
-                  </Text>
-                  <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.telemetryLabel, { fontSize: 9.5 * fontMultiplier }]}>
-                    {fieldWeather
-                      ? (language === 'ur' ? fieldWeather.windLabelUr : fieldWeather.windLabelEn)
-                      : (language === 'ur' ? 'ہوا' : 'Wind')}
-                  </Text>
-                </View>
 
-                <View style={styles.telemetryDivider} />
+                  <View style={styles.telemetryDivider} />
 
-                {/* 4. Rain / Weather Prediction */}
-                <View style={styles.telemetryItem}>
-                  <View style={[styles.telemetryIcon, { backgroundColor: '#DCFCE7' }]}>
-                    <Ionicons name="rainy-outline" size={15} color="#16A34A" />
+                  {/* 3. Wind Speed */}
+                  <View style={styles.telemetryItem}>
+                    <View style={[styles.telemetryIcon, { backgroundColor: '#E0F2FE' }]}>
+                      <MaterialCommunityIcons name="weather-windy" size={15} color="#0284C7" />
+                    </View>
+                    <Text numberOfLines={1} style={[styles.telemetryValue, { fontSize: 12.5 * fontMultiplier }]}>
+                      {fieldWeather ? `${fieldWeather.windSpeedKmh} km/h` : isWeatherLoading ? '...' : '--'}
+                    </Text>
+                    <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.telemetryLabel, { fontSize: 9.5 * fontMultiplier }]}>
+                      {fieldWeather
+                        ? (language === 'ur' ? fieldWeather.windLabelUr : fieldWeather.windLabelEn)
+                        : (language === 'ur' ? 'ہوا' : 'Wind')}
+                    </Text>
                   </View>
-                  <Text numberOfLines={1} style={[styles.telemetryValue, { fontSize: 12.5 * fontMultiplier }]}>
-                    {fieldWeather ? `${fieldWeather.rainProbabilityPct}%` : isWeatherLoading ? '...' : '--'}
-                  </Text>
-                  <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.telemetryLabel, { fontSize: 9.5 * fontMultiplier }]}>
-                    {fieldWeather
-                      ? (fieldWeather.fiveDayMaxRainPct >= 40
+
+                  <View style={styles.telemetryDivider} />
+
+                  {/* 4. Rain / Weather Prediction */}
+                  <View style={styles.telemetryItem}>
+                    <View style={[styles.telemetryIcon, { backgroundColor: '#DCFCE7' }]}>
+                      <Ionicons name="rainy-outline" size={15} color="#16A34A" />
+                    </View>
+                    <Text numberOfLines={1} style={[styles.telemetryValue, { fontSize: 12.5 * fontMultiplier }]}>
+                      {fieldWeather ? `${fieldWeather.rainProbabilityPct}%` : isWeatherLoading ? '...' : '--'}
+                    </Text>
+                    <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.telemetryLabel, { fontSize: 9.5 * fontMultiplier }]}>
+                      {fieldWeather
+                        ? (fieldWeather.fiveDayMaxRainPct >= 40
                           ? (language === 'ur' ? 'بارش کا امکان' : 'Rain Likely')
                           : (language === 'ur' ? '5 دن خشک' : '5-Day Dry'))
-                      : (language === 'ur' ? 'بارش' : 'Rain')}
-                  </Text>
-                </View>
-              </View>
-            </View>
-          </View>
-
-        {/* ─── Actionable Advice ("What to do right now") ─── */}
-        <View style={styles.sectionCard}>
-          <View style={styles.sectionHeadingRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.sectionHeading, { fontSize: 18 * fontMultiplier }]}>
-                {t.whatToDoNow}
-              </Text>
-              <Text style={[styles.sectionSub, { fontSize: 12 * fontMultiplier }]}>
-                {t.guidanceFor} {stageNames[displayedStageIndex]}
-              </Text>
-            </View>
-
-            {/* Voice Audio & What-If Simulator Buttons */}
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <TouchableOpacity
-                onPress={() => setIsWhatIfOpen(true)}
-                style={styles.whatIfHeaderBtn}
-                activeOpacity={0.8}>
-                <Ionicons name="flask-outline" size={14} color="#0284C7" />
-                <Text style={styles.whatIfHeaderBtnText}>
-                  {language === 'ur' ? 'سمیولیٹر' : 'What-If'}
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={() => {
-                  const isUrdu = language === 'ur';
-                  if (useLiveEngineCard && liveDecision) {
-                    playAudio('dashboard_advice', isUrdu ? liveDecision.audio_script_ur : liveDecision.audio_script_en);
-                    return;
-                  }
-                  const stageTitle = stageNames[displayedStageIndex] || 'Wheat';
-                  const irrigationText = isUrdu
-                    ? (activeStageRule?.irrigation_advice_ur || activeStageRule?.water_recommendation || selectedField.advisory.irrigationGuidance)
-                    : (activeStageRule?.irrigation_advice_en || activeStageRule?.water_recommendation || selectedField.advisory.irrigationGuidance);
-                  const fertilizerText = isUrdu
-                    ? (activeStageRule?.nutrient_advice_ur || selectedField.advisory.nutrientGuidance)
-                    : (activeStageRule?.nutrient_advice_en || (activeStageRule?.critical_nutrient && activeStageRule?.critical_nutrient !== 'undefined' ? `${activeStageRule.critical_nutrient} — ${activeStageRule.primary_action}` : null) || selectedField.advisory.nutrientGuidance);
-                  const diseaseAlert = activeStageRule?.risk_alerts?.[0];
-                  const diseaseText = diseaseAlert
-                    ? (typeof diseaseAlert === 'string' ? diseaseAlert : (diseaseAlert.desc || diseaseAlert.title))
-                    : (selectedField.advisory.riskAlerts?.[0] || 'Inspect leaves for early rust spots.');
-                  const fullSpeech = isUrdu
-                    ? (activeStageRule?.audio_script_ur || `فصل کا مرحلہ: ${stageTitle}۔ آبپاشی کی رہنمائی: ${irrigationText}۔ کھاد کا مشورہ: ${fertilizerText}۔ بیماری سے بچاؤ: ${diseaseText}`)
-                    : `Current growth stage: ${stageTitle}. Water advice: ${irrigationText}. Fertilizer advice: ${fertilizerText}. Disease watch: ${diseaseText}`;
-                  playAudio('dashboard_advice', fullSpeech);
-                }}
-                style={[styles.voiceButton, isAudioActive && styles.voiceButtonActive]}
-                activeOpacity={0.8}>
-                <Ionicons
-                  name={isAudioActive ? 'volume-high' : 'volume-medium-outline'}
-                  size={16}
-                  color={isAudioActive ? '#FFFFFF' : '#15803D'}
-                />
-                <Text style={[styles.voiceButtonText, isAudioActive && styles.voiceButtonTextActive]}>
-                  {isAudioActive ? t.stop : (language === 'ur' ? 'سنیں' : 'Listen')}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          {/* Offline Cached Decision / Degraded Weather Notices (Report UC-6 & §4.4.2) */}
-          {isDecisionCached && decisionCachedAt && (
-            <View style={styles.cachedStalePill}>
-              <Ionicons name="time-outline" size={14} color="#B45309" />
-              <Text style={styles.cachedStaleText}>
-                {formatCachedStaleLabel(decisionCachedAt, language === 'ur')}
-              </Text>
-            </View>
-          )}
-          {isDecisionError && !dismissedDecisionBanner && (
-            <View style={{ marginBottom: 10 }}>
-              <BackendReachabilityBanner
-                isUrdu={language === 'ur'}
-                error={decisionError}
-                onRetry={() => refetchDecision()}
-                style={{ marginHorizontal: 0, marginVertical: 4 }}
-              />
-              {isDecisionCached && (
-                <TouchableOpacity onPress={() => setDismissedDecisionBanner(true)} style={{ alignSelf: 'flex-end', paddingVertical: 4 }}>
-                  <Text style={{ fontSize: 11.5, fontFamily: FontFamily.bold, color: '#16A34A' }}>
-                    {language === 'ur' ? 'آف لائن محفوظ مشورے کے ساتھ جاری رکھیں' : 'Continue Offline with Cached Advice'}
-                  </Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          )}
-          {useLiveEngineCard && liveDecision?.degraded_notice_en && (
-            <View style={styles.degradedNoticeBox}>
-              <Ionicons name="cloud-offline-outline" size={15} color="#B45309" />
-              <Text style={styles.degradedNoticeText}>
-                {language === 'ur' ? liveDecision.degraded_notice_ur : liveDecision.degraded_notice_en}
-              </Text>
-            </View>
-          )}
-
-          <View style={styles.adviceList}>
-            {/* 1. Irrigation Advice Card */}
-            <View style={styles.irrigationCard}>
-              <View style={styles.adviceHeaderRow}>
-                <View style={styles.adviceIconWrapBlue}>
-                  <Ionicons name="water" size={18} color="#0284C7" />
-                </View>
-                <View style={{ flex: 1, marginLeft: 10 }}>
-                  <View style={styles.priorityBadgeBlue}>
-                    <Text style={styles.priorityTextBlue}>
-                      {useLiveEngineCard && liveDecision
-                        ? liveDecision.irrigation.action_code.replace(/_/g, ' ')
-                        : 'CRITICAL WATERING WINDOW'}
+                        : (language === 'ur' ? 'بارش' : 'Rain')}
                     </Text>
                   </View>
-                  <Text style={[styles.adviceTitle, { fontSize: 15 * fontMultiplier }]}>
-                    {useLiveEngineCard && liveDecision
-                      ? (language === 'ur' ? liveDecision.irrigation.title_ur : liveDecision.irrigation.title_en)
-                      : t.irrigation}
-                  </Text>
                 </View>
               </View>
-              <Text style={[styles.adviceBody, { fontSize: 13 * fontMultiplier, lineHeight: 19 * fontMultiplier }]}>
-                {useLiveEngineCard && liveDecision
-                  ? (language === 'ur' ? liveDecision.irrigation.advice_ur : liveDecision.irrigation.advice_en)
-                  : (language === 'ur'
-                    ? (activeStageRule?.irrigation_advice_ur || activeStageRule?.water_recommendation || selectedField.advisory.irrigationGuidance)
-                    : (activeStageRule?.irrigation_advice_en || activeStageRule?.water_recommendation || selectedField.advisory.irrigationGuidance))}
-              </Text>
-              {useLiveEngineCard && liveDecision?.irrigation.optimal_window && (
-                <View style={styles.windowPillRow}>
-                  <Ionicons name="calendar-outline" size={13} color="#0284C7" />
-                  <Text style={styles.windowPillText}>
-                    {language === 'ur'
-                      ? `بہترین دن: ${liveDecision.irrigation.optimal_window.best_label_ur}`
-                      : `Best 7-Day Window: ${liveDecision.irrigation.optimal_window.best_label_en}`}
-                  </Text>
-                </View>
-              )}
             </View>
 
-            {/* 2. Fertilizer Advice Card */}
-            <View style={styles.fertilizerCard}>
-              <View style={styles.adviceHeaderRow}>
-                <View style={styles.adviceIconWrapGreen}>
-                  <Ionicons name="nutrition" size={18} color="#16A34A" />
-                </View>
-                <View style={{ flex: 1, marginLeft: 10 }}>
-                  <View style={styles.priorityBadgeGreen}>
-                    <Text style={styles.priorityTextGreen}>
-                      {useLiveEngineCard && liveDecision
-                        ? liveDecision.fertilizer.action_code.replace(/_/g, ' ')
-                        : 'NUTRIENT MANAGEMENT'}
-                    </Text>
-                  </View>
-                  <Text style={[styles.adviceTitle, { fontSize: 15 * fontMultiplier }]}>
-                    {useLiveEngineCard && liveDecision
-                      ? (language === 'ur' ? liveDecision.fertilizer.title_ur : liveDecision.fertilizer.title_en)
-                      : t.fertilizer}
+            {/* ─── Actionable Advice ("What to do right now") ─── */}
+            <View style={styles.sectionCard}>
+              <View style={styles.sectionHeadingRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.sectionHeading, { fontSize: 18 * fontMultiplier }]}>
+                    {t.whatToDoNow}
+                  </Text>
+                  <Text style={[styles.sectionSub, { fontSize: 12 * fontMultiplier }]}>
+                    {t.guidanceFor} {stageNames[displayedStageIndex]}
                   </Text>
                 </View>
-              </View>
-              <Text style={[styles.adviceBody, { fontSize: 13 * fontMultiplier, lineHeight: 19 * fontMultiplier }]}>
-                {useLiveEngineCard && liveDecision
-                  ? (language === 'ur' ? liveDecision.fertilizer.advice_ur : liveDecision.fertilizer.advice_en)
-                  : (language === 'ur'
-                    ? (activeStageRule?.nutrient_advice_ur || selectedField.advisory.nutrientGuidance)
-                    : (activeStageRule?.nutrient_advice_en || (activeStageRule?.critical_nutrient && activeStageRule?.critical_nutrient !== 'undefined' ? `${activeStageRule.critical_nutrient} — ${activeStageRule.primary_action}` : null) || selectedField.advisory.nutrientGuidance))}
-              </Text>
-              {useLiveEngineCard && liveDecision?.fertilizer_plan && (
-                <View style={styles.fertPlanBox}>
+
+                {/* Voice Audio & What-If Simulator Buttons */}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <TouchableOpacity
-                    onPress={() => setIsFertPlanExpanded((v) => !v)}
-                    style={[
-                      styles.fertPlanHeader,
-                      !isFertPlanExpanded && { borderBottomWidth: 0 },
-                    ]}
-                    activeOpacity={0.75}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.fertPlanHeaderTitle}>
-                        {language === 'ur'
-                          ? `پوری فصل کے لیے کھاد (${liveDecision.fertilizer_plan.area_acres} ایکڑ)`
-                          : `Season Fertilizer Needed (${liveDecision.fertilizer_plan.area_acres} acres)`}
-                      </Text>
-                      {!isFertPlanExpanded && (
-                        <Text style={styles.fertPlanHeaderSub}>
-                          {language === 'ur'
-                            ? `تخمینی لاگت: PKR ${Math.round(liveDecision.fertilizer_plan.estimated_total_cost_pkr).toLocaleString()} · تفصیل دیکھیں`
-                            : `Est. PKR ${Math.round(liveDecision.fertilizer_plan.estimated_total_cost_pkr).toLocaleString()} · Tap to view bags`}
-                        </Text>
-                      )}
-                    </View>
-                    <Ionicons
-                      name={isFertPlanExpanded ? 'chevron-up' : 'chevron-down'}
-                      size={16}
-                      color="#15803D"
-                    />
+                    onPress={() => setIsWhatIfOpen(true)}
+                    style={styles.whatIfHeaderBtn}
+                    activeOpacity={0.8}>
+                    <Ionicons name="flask-outline" size={14} color="#0284C7" />
+                    <Text style={styles.whatIfHeaderBtnText}>
+                      {language === 'ur' ? 'سمیولیٹر' : 'What-If'}
+                    </Text>
                   </TouchableOpacity>
 
-                  {isFertPlanExpanded && (
-                    <>
-                      <View style={styles.fertBagsList}>
-                        {liveDecision.fertilizer_plan.bags_summary.map((b) => (
-                          <View key={b.product_key} style={styles.fertBagRow}>
-                            <View style={{ flex: 1 }}>
-                              <Text style={styles.fertBagName}>
-                                {language === 'ur' ? b.name_ur : b.name_en}
-                              </Text>
-                              <Text style={styles.fertBagPerAcre}>
-                                {language === 'ur'
-                                  ? `${b.bags_per_acre} بوری فی ایکڑ`
-                                  : `${b.bags_per_acre} bags per acre`}
-                              </Text>
-                            </View>
-                            <View style={styles.fertBagTotalPill}>
-                              <Text style={styles.fertBagTotalText}>
-                                {language === 'ur'
-                                  ? `${b.total_bags} بوریاں`
-                                  : `${b.total_bags} bags`}
-                              </Text>
-                            </View>
-                          </View>
-                        ))}
-                      </View>
+                  <TouchableOpacity
+                    onPress={() => {
+                      const isUrdu = language === 'ur';
+                      if (useLiveEngineCard && liveDecision) {
+                        playAudio('dashboard_advice', isUrdu ? liveDecision.audio_script_ur : liveDecision.audio_script_en);
+                        return;
+                      }
+                      const stageTitle = stageNames[displayedStageIndex] || 'Wheat';
+                      const irrigationText = isUrdu
+                        ? (activeStageRule?.irrigation_advice_ur || activeStageRule?.water_recommendation || selectedField.advisory.irrigationGuidance)
+                        : (activeStageRule?.irrigation_advice_en || activeStageRule?.water_recommendation || selectedField.advisory.irrigationGuidance);
+                      const fertilizerText = isUrdu
+                        ? (activeStageRule?.nutrient_advice_ur || selectedField.advisory.nutrientGuidance)
+                        : (activeStageRule?.nutrient_advice_en || (activeStageRule?.critical_nutrient && activeStageRule?.critical_nutrient !== 'undefined' ? `${activeStageRule.critical_nutrient} — ${activeStageRule.primary_action}` : null) || selectedField.advisory.nutrientGuidance);
+                      const diseaseAlert = activeStageRule?.risk_alerts?.[0];
+                      const diseaseText = diseaseAlert
+                        ? (typeof diseaseAlert === 'string' ? diseaseAlert : (diseaseAlert.desc || diseaseAlert.title))
+                        : (selectedField.advisory.riskAlerts?.[0] || 'Inspect leaves for early rust spots.');
+                      const fullSpeech = isUrdu
+                        ? (activeStageRule?.audio_script_ur || `فصل کا مرحلہ: ${stageTitle}۔ آبپاشی کی رہنمائی: ${irrigationText}۔ کھاد کا مشورہ: ${fertilizerText}۔ بیماری سے بچاؤ: ${diseaseText}`)
+                        : `Current growth stage: ${stageTitle}. Water advice: ${irrigationText}. Fertilizer advice: ${fertilizerText}. Disease watch: ${diseaseText}`;
+                      playAudio('dashboard_advice', fullSpeech);
+                    }}
+                    style={[styles.voiceButton, isAudioActive && styles.voiceButtonActive]}
+                    activeOpacity={0.8}>
+                    <Ionicons
+                      name={isAudioActive ? 'volume-high' : 'volume-medium-outline'}
+                      size={16}
+                      color={isAudioActive ? '#FFFFFF' : '#15803D'}
+                    />
+                    <Text style={[styles.voiceButtonText, isAudioActive && styles.voiceButtonTextActive]}>
+                      {isAudioActive ? t.stop : (language === 'ur' ? 'سنیں' : 'Listen')}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
 
-                      <View style={styles.fertCostFooter}>
-                        <Text style={styles.fertCostLabel}>
-                          {language === 'ur' ? 'تخمینی کل لاگت' : 'Estimated Total Cost'}
-                        </Text>
-                        <View style={{ alignItems: 'flex-end' }}>
-                          <Text style={styles.fertCostValue}>
-                            PKR {Math.round(liveDecision.fertilizer_plan.estimated_total_cost_pkr).toLocaleString()}
-                          </Text>
-                          <Text style={styles.fertCostPerAcre}>
-                            {language === 'ur'
-                              ? `تقریباً ${Math.round(liveDecision.fertilizer_plan.estimated_cost_per_acre_pkr).toLocaleString()} روپے فی ایکڑ`
-                              : `~PKR ${Math.round(liveDecision.fertilizer_plan.estimated_cost_per_acre_pkr).toLocaleString()} per acre`}
-                          </Text>
-                        </View>
-                      </View>
-                    </>
+              {/* Offline Cached Decision / Degraded Weather Notices (Report UC-6 & §4.4.2) */}
+              {isDecisionCached && decisionCachedAt && (
+                <View style={styles.cachedStalePill}>
+                  <Ionicons name="time-outline" size={14} color="#B45309" />
+                  <Text style={styles.cachedStaleText}>
+                    {formatCachedStaleLabel(decisionCachedAt, language === 'ur')}
+                  </Text>
+                </View>
+              )}
+              {isDecisionError && !dismissedDecisionBanner && (
+                <View style={{ marginBottom: 10 }}>
+                  <BackendReachabilityBanner
+                    isUrdu={language === 'ur'}
+                    error={decisionError}
+                    onRetry={() => refetchDecision()}
+                    style={{ marginHorizontal: 0, marginVertical: 4 }}
+                  />
+                  {isDecisionCached && (
+                    <TouchableOpacity onPress={() => setDismissedDecisionBanner(true)} style={{ alignSelf: 'flex-end', paddingVertical: 4 }}>
+                      <Text style={{ fontSize: 11.5, fontFamily: FontFamily.bold, color: '#16A34A' }}>
+                        {language === 'ur' ? 'آف لائن محفوظ مشورے کے ساتھ جاری رکھیں' : 'Continue Offline with Cached Advice'}
+                      </Text>
+                    </TouchableOpacity>
                   )}
                 </View>
               )}
-            </View>
-
-            {/* 3. Disease / Protection Card */}
-            <View style={styles.diseaseCard}>
-              <View style={styles.adviceHeaderRow}>
-                <View style={styles.adviceIconWrapAmber}>
-                  <Ionicons name="warning" size={18} color="#D97706" />
+              {useLiveEngineCard && liveDecision?.degraded_notice_en && (
+                <View style={styles.degradedNoticeBox}>
+                  <Ionicons name="cloud-offline-outline" size={15} color="#B45309" />
+                  <Text style={styles.degradedNoticeText}>
+                    {language === 'ur' ? liveDecision.degraded_notice_ur : liveDecision.degraded_notice_en}
+                  </Text>
                 </View>
-                <View style={{ flex: 1, marginLeft: 10 }}>
-                  <View style={styles.priorityBadgeAmber}>
-                    <Text style={styles.priorityTextAmber}>
-                      {useLiveEngineCard && liveDecision
-                        ? liveDecision.protection.action_code.replace(/_/g, ' ')
-                        : 'ACTIVE SCOUTING ALERT'}
-                    </Text>
+              )}
+
+              <View style={styles.adviceList}>
+                {/* 1. Irrigation Advice Card */}
+                <View style={styles.irrigationCard}>
+                  <View style={styles.adviceHeaderRow}>
+                    <View style={styles.adviceIconWrapBlue}>
+                      <Ionicons name="water" size={18} color="#0284C7" />
+                    </View>
+                    <View style={{ flex: 1, marginLeft: 10 }}>
+                      <View style={styles.priorityBadgeBlue}>
+                        <Text style={styles.priorityTextBlue}>
+                          {useLiveEngineCard && liveDecision
+                            ? liveDecision.irrigation.action_code.replace(/_/g, ' ')
+                            : 'CRITICAL WATERING WINDOW'}
+                        </Text>
+                      </View>
+                      <Text style={[styles.adviceTitle, { fontSize: 15 * fontMultiplier }]}>
+                        {useLiveEngineCard && liveDecision
+                          ? (language === 'ur' ? liveDecision.irrigation.title_ur : liveDecision.irrigation.title_en)
+                          : t.irrigation}
+                      </Text>
+                    </View>
                   </View>
-                  <Text style={[styles.adviceTitle, { fontSize: 15 * fontMultiplier }]}>
+                  <Text style={[styles.adviceBody, { fontSize: 13 * fontMultiplier, lineHeight: 19 * fontMultiplier }]}>
                     {useLiveEngineCard && liveDecision
-                      ? (language === 'ur' ? liveDecision.protection.title_ur : liveDecision.protection.title_en)
-                      : t.diseaseWatch}
+                      ? (language === 'ur' ? liveDecision.irrigation.advice_ur : liveDecision.irrigation.advice_en)
+                      : (language === 'ur'
+                        ? (activeStageRule?.irrigation_advice_ur || activeStageRule?.water_recommendation || selectedField.advisory.irrigationGuidance)
+                        : (activeStageRule?.irrigation_advice_en || activeStageRule?.water_recommendation || selectedField.advisory.irrigationGuidance))}
                   </Text>
-                </View>
-              </View>
-              <Text style={[styles.adviceBody, { fontSize: 13 * fontMultiplier, lineHeight: 19 * fontMultiplier }]}>
-                {useLiveEngineCard && liveDecision
-                  ? (language === 'ur' ? liveDecision.protection.advice_ur : liveDecision.protection.advice_en)
-                  : (() => {
-                      const alertItem = activeStageRule?.risk_alerts?.[0];
-                      if (alertItem) {
-                        if (typeof alertItem === 'string') return alertItem;
-                        return alertItem.desc ? `${alertItem.title}: ${alertItem.desc}` : alertItem.title;
-                      }
-                      return language === 'ur'
-                        ? 'پتوں پر زرد کنگی (دھبے / پاؤڈر) کا معائنہ کریں اور صبح کی دھند میں روزانہ چیک کریں۔'
-                        : (selectedField.advisory.riskAlerts?.[0] || 'Inspect leaves for early rust spots.');
-                    })()}
-              </Text>
-            </View>
-
-            {/* Collapsible "Why this recommendation?" Rationale Card */}
-            {useLiveEngineCard && liveDecision && (
-              <View style={styles.traceContainer}>
-                <TouchableOpacity
-                  onPress={() => setIsTraceExpanded((v) => !v)}
-                  style={styles.traceToggleRow}
-                  activeOpacity={0.75}>
-                  <View style={styles.traceHeaderLeft}>
-                    <View style={styles.traceIconBadge}>
-                      <Ionicons name="sparkles-outline" size={14} color="#16A34A" />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.traceToggleText}>
-                        {language === 'ur' ? 'یہ مشورہ کیوں؟' : 'Why this recommendation?'}
-                      </Text>
-                      <Text style={styles.traceToggleSub}>
+                  {useLiveEngineCard && liveDecision?.irrigation.optimal_window && (
+                    <View style={styles.windowPillRow}>
+                      <Ionicons name="calendar-outline" size={13} color="#0284C7" />
+                      <Text style={styles.windowPillText}>
                         {language === 'ur'
-                          ? 'موسم اور فصل کی حالت پر مبنی تفصیل'
-                          : 'Based on weather & crop conditions'}
+                          ? `بہترین دن: ${liveDecision.irrigation.optimal_window.best_label_ur}`
+                          : `Best 7-Day Window: ${liveDecision.irrigation.optimal_window.best_label_en}`}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+
+                {/* 2. Fertilizer Advice Card */}
+                <View style={styles.fertilizerCard}>
+                  <View style={styles.adviceHeaderRow}>
+                    <View style={styles.adviceIconWrapGreen}>
+                      <Ionicons name="nutrition" size={18} color="#16A34A" />
+                    </View>
+                    <View style={{ flex: 1, marginLeft: 10 }}>
+                      <View style={styles.priorityBadgeGreen}>
+                        <Text style={styles.priorityTextGreen}>
+                          {useLiveEngineCard && liveDecision
+                            ? liveDecision.fertilizer.action_code.replace(/_/g, ' ')
+                            : 'NUTRIENT MANAGEMENT'}
+                        </Text>
+                      </View>
+                      <Text style={[styles.adviceTitle, { fontSize: 15 * fontMultiplier }]}>
+                        {useLiveEngineCard && liveDecision
+                          ? (language === 'ur' ? liveDecision.fertilizer.title_ur : liveDecision.fertilizer.title_en)
+                          : t.fertilizer}
                       </Text>
                     </View>
                   </View>
-                  <View style={styles.traceChevronPill}>
-                    <Ionicons
-                      name={isTraceExpanded ? 'chevron-up' : 'chevron-down'}
-                      size={15}
-                      color="#15803D"
-                    />
-                  </View>
-                </TouchableOpacity>
-
-                {isTraceExpanded && (() => {
-                  const etc = liveDecision.computed_indices.etc_mm_day;
-                  const gust = liveDecision.computed_indices.max_gust_48h_kmh;
-                  const vpd = liveDecision.computed_indices.vpd_kpa;
-
-                  const waterNeedLabel =
-                    etc < 2.5
-                      ? (language === 'ur' ? 'کم' : 'Low')
-                      : etc <= 4.5
-                        ? (language === 'ur' ? 'درمیانی' : 'Moderate')
-                        : (language === 'ur' ? 'زیادہ' : 'High');
-
-                  const windLabel =
-                    gust < 20
-                      ? (language === 'ur' ? 'ہلکی · اسپرے محفوظ' : 'Calm · Safe to spray')
-                      : gust <= 35
-                        ? (language === 'ur' ? 'تیز ہوا · احتیاط' : 'Breezy · Use caution')
-                        : (language === 'ur' ? 'تیز آندھی · اسپرے نہ کریں' : 'Too windy · Avoid spray');
-
-                  const moistureLabel =
-                    vpd === null || vpd === undefined
-                      ? (language === 'ur' ? 'معمول کے مطابق' : 'Normal')
-                      : vpd < 0.6
-                        ? (language === 'ur' ? 'مرطوب · کنگی کا خطرہ' : 'Humid · Watch for rust')
-                        : vpd <= 1.6
-                          ? (language === 'ur' ? 'مناسب نمی' : 'Comfortable')
-                          : (language === 'ur' ? 'خشک ہوا' : 'Dry air');
-
-                  return (
-                    <View style={styles.traceBody}>
-                      {/* Plain-Language Field & Weather Summary */}
-                      <View style={styles.traceMetricsGrid}>
-                        <View style={styles.traceMetricTile}>
-                          <Text style={styles.traceMetricLabel}>
-                            {language === 'ur' ? 'پانی کی ضرورت' : 'Crop Water Need'}
-                          </Text>
-                          <Text style={styles.traceMetricValue}>{waterNeedLabel}</Text>
-                        </View>
-                        <View style={styles.traceMetricTile}>
-                          <Text style={styles.traceMetricLabel}>
-                            {language === 'ur' ? 'فصل کی عمر' : 'Crop Age'}
-                          </Text>
-                          <Text style={styles.traceMetricValue}>
-                            {language === 'ur'
-                              ? `دن ${computedDas.das} از 140`
-                              : `Day ${computedDas.das} of 140`}
-                          </Text>
-                        </View>
-                        <View style={styles.traceMetricTile}>
-                          <Text style={styles.traceMetricLabel}>
-                            {language === 'ur' ? 'ہوا کی صورتحال' : 'Wind Condition'}
-                          </Text>
-                          <Text style={styles.traceMetricValue}>{windLabel}</Text>
-                        </View>
-                        <View style={styles.traceMetricTile}>
-                          <Text style={styles.traceMetricLabel}>
-                            {language === 'ur' ? 'ہوا میں نمی' : 'Air Moisture'}
-                          </Text>
-                          <Text style={styles.traceMetricValue}>{moistureLabel}</Text>
-                        </View>
-                      </View>
-
-                      {/* Plain Stage Rationale Summary */}
-                      <View style={styles.traceFusionBox}>
-                        <Text style={styles.traceFusionNote}>
-                          {language === 'ur'
-                            ? liveDecision.stage_fusion.fusion_note_ur
-                            : liveDecision.stage_fusion.fusion_note_en}
-                        </Text>
-                      </View>
-                    </View>
-                  );
-                })()}
-              </View>
-            )}
-          </View>
-        </View>
-
-        {/* ─── Field History Timeline ─── */}
-        <View style={styles.sectionCard}>
-          <View style={styles.cardHeaderRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.sectionHeading, { fontSize: 18 * fontMultiplier }]}>{t.fieldHistory}</Text>
-              <Text style={[styles.sectionSub, { fontSize: 12 * fontMultiplier }]}>
-                {(activeCycle?.wheat_variety || selectedField.wheatVariety)} · {language === 'ur' ? 'بوائی' : 'Sown'} {(activeCycle?.sowing_date || selectedField.sowingDate)}
-              </Text>
-            </View>
-            <TouchableOpacity
-              onPress={() => router.push('/field-profile')}
-              style={styles.textLinkBtn}
-              activeOpacity={0.7}>
-              <Text style={[styles.textLink, { fontSize: 13 * fontMultiplier }]}>{t.viewFullDetails}</Text>
-              <Ionicons name="arrow-forward" size={14} color={Colors.light.primary} style={{ marginLeft: 4 }} />
-            </TouchableOpacity>
-          </View>
-
-          {/* Timeline entries */}
-          <View style={styles.historyTimeline}>
-            {timelineObservations.length === 0 ? (
-              <View style={styles.emptyTimelineBox}>
-                <View style={styles.emptyTimelineIconCircle}>
-                  <Ionicons name="camera-outline" size={24} color="#16A34A" />
-                </View>
-                <Text style={[styles.emptyTimelineText, { fontSize: 13 * fontMultiplier }]}>
-                  {language === 'ur'
-                    ? 'ابھی تک کوئی تصویر محفوظ نہیں ہوئی۔ پہلی تصویر اسکین کریں۔'
-                    : 'No canopy photos recorded yet. Capture your first scan to log growth progress!'}
-                </Text>
-                <TouchableOpacity
-                  onPress={() => router.push('/scan')}
-                  style={styles.emptyTimelineCta}
-                  activeOpacity={0.8}>
-                  <Ionicons name="scan" size={15} color="#16A34A" />
-                  <Text style={styles.emptyTimelineCtaText}>
-                    {language === 'ur' ? 'ابھی اسکین کریں' : 'Scan Canopy Now'}
+                  <Text style={[styles.adviceBody, { fontSize: 13 * fontMultiplier, lineHeight: 19 * fontMultiplier }]}>
+                    {useLiveEngineCard && liveDecision
+                      ? (language === 'ur' ? liveDecision.fertilizer.advice_ur : liveDecision.fertilizer.advice_en)
+                      : (language === 'ur'
+                        ? (activeStageRule?.nutrient_advice_ur || selectedField.advisory.nutrientGuidance)
+                        : (activeStageRule?.nutrient_advice_en || (activeStageRule?.critical_nutrient && activeStageRule?.critical_nutrient !== 'undefined' ? `${activeStageRule.critical_nutrient} — ${activeStageRule.primary_action}` : null) || selectedField.advisory.nutrientGuidance))}
                   </Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              timelineObservations.map((item, idx) => (
-                <View key={item.id} style={styles.historyItem}>
-                  {/* Timeline dot + line */}
-                  <View style={styles.historyDotCol}>
-                    <View style={[styles.historyDot, { backgroundColor: STAGE_CONFIG[item.stageIndex]?.color || theme.primary }]} />
-                    {idx < timelineObservations.length - 1 && <View style={styles.historyLine} />}
-                  </View>
+                  {useLiveEngineCard && liveDecision?.fertilizer_plan && (
+                    <View style={styles.fertPlanBox}>
+                      <TouchableOpacity
+                        onPress={() => setIsFertPlanExpanded((v) => !v)}
+                        style={[
+                          styles.fertPlanHeader,
+                          !isFertPlanExpanded && { borderBottomWidth: 0 },
+                        ]}
+                        activeOpacity={0.75}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.fertPlanHeaderTitle}>
+                            {language === 'ur'
+                              ? `پوری فصل کے لیے کھاد (${liveDecision.fertilizer_plan.area_acres} ایکڑ)`
+                              : `Season Fertilizer Needed (${liveDecision.fertilizer_plan.area_acres} acres)`}
+                          </Text>
+                          {!isFertPlanExpanded && (
+                            <Text style={styles.fertPlanHeaderSub}>
+                              {language === 'ur'
+                                ? `تخمینی لاگت: PKR ${Math.round(liveDecision.fertilizer_plan.estimated_total_cost_pkr).toLocaleString()} · تفصیل دیکھیں`
+                                : `Est. PKR ${Math.round(liveDecision.fertilizer_plan.estimated_total_cost_pkr).toLocaleString()} · Tap to view bags`}
+                            </Text>
+                          )}
+                        </View>
+                        <Ionicons
+                          name={isFertPlanExpanded ? 'chevron-up' : 'chevron-down'}
+                          size={16}
+                          color="#15803D"
+                        />
+                      </TouchableOpacity>
 
-                  {/* Entry content */}
-                  <View style={styles.historyContent}>
-                    <View style={styles.historyRow}>
-                      {item.imageUri ? (
-                        <Image source={{ uri: item.imageUri }} style={styles.photoThumb} />
-                      ) : null}
-                      <View style={styles.historyMeta}>
-                        <Text style={[styles.historyStage, { fontSize: 14 * fontMultiplier }]}>
-                          {language === 'ur' ? stageNames[item.stageIndex] : item.stageName}
+                      {isFertPlanExpanded && (
+                        <>
+                          <View style={styles.fertBagsList}>
+                            {liveDecision.fertilizer_plan.bags_summary.map((b) => (
+                              <View key={b.product_key} style={styles.fertBagRow}>
+                                <View style={{ flex: 1 }}>
+                                  <Text style={styles.fertBagName}>
+                                    {language === 'ur' ? b.name_ur : b.name_en}
+                                  </Text>
+                                  <Text style={styles.fertBagPerAcre}>
+                                    {language === 'ur'
+                                      ? `${b.bags_per_acre} بوری فی ایکڑ`
+                                      : `${b.bags_per_acre} bags per acre`}
+                                  </Text>
+                                </View>
+                                <View style={styles.fertBagTotalPill}>
+                                  <Text style={styles.fertBagTotalText}>
+                                    {language === 'ur'
+                                      ? `${b.total_bags} بوریاں`
+                                      : `${b.total_bags} bags`}
+                                  </Text>
+                                </View>
+                              </View>
+                            ))}
+                          </View>
+
+                          <View style={styles.fertCostFooter}>
+                            <Text style={styles.fertCostLabel}>
+                              {language === 'ur' ? 'تخمینی کل لاگت' : 'Estimated Total Cost'}
+                            </Text>
+                            <View style={{ alignItems: 'flex-end' }}>
+                              <Text style={styles.fertCostValue}>
+                                PKR {Math.round(liveDecision.fertilizer_plan.estimated_total_cost_pkr).toLocaleString()}
+                              </Text>
+                              <Text style={styles.fertCostPerAcre}>
+                                {language === 'ur'
+                                  ? `تقریباً ${Math.round(liveDecision.fertilizer_plan.estimated_cost_per_acre_pkr).toLocaleString()} روپے فی ایکڑ`
+                                  : `~PKR ${Math.round(liveDecision.fertilizer_plan.estimated_cost_per_acre_pkr).toLocaleString()} per acre`}
+                              </Text>
+                            </View>
+                          </View>
+                        </>
+                      )}
+                    </View>
+                  )}
+                </View>
+
+                {/* 3. Disease / Protection Card */}
+                <View style={styles.diseaseCard}>
+                  <View style={styles.adviceHeaderRow}>
+                    <View style={styles.adviceIconWrapAmber}>
+                      <Ionicons name="warning" size={18} color="#D97706" />
+                    </View>
+                    <View style={{ flex: 1, marginLeft: 10 }}>
+                      <View style={styles.priorityBadgeAmber}>
+                        <Text style={styles.priorityTextAmber}>
+                          {useLiveEngineCard && liveDecision
+                            ? liveDecision.protection.action_code.replace(/_/g, ' ')
+                            : 'ACTIVE SCOUTING ALERT'}
                         </Text>
-                        <Text style={styles.historyDate}>{item.date}</Text>
                       </View>
-                      <View style={styles.confidenceChip}>
-                        <Text style={styles.confidenceChipText}>
-                          {(item.confidence * 100).toFixed(0)}% Match
-                        </Text>
-                      </View>
+                      <Text style={[styles.adviceTitle, { fontSize: 15 * fontMultiplier }]}>
+                        {useLiveEngineCard && liveDecision
+                          ? (language === 'ur' ? liveDecision.protection.title_ur : liveDecision.protection.title_en)
+                          : t.diseaseWatch}
+                      </Text>
                     </View>
                   </View>
+                  <Text style={[styles.adviceBody, { fontSize: 13 * fontMultiplier, lineHeight: 19 * fontMultiplier }]}>
+                    {useLiveEngineCard && liveDecision
+                      ? (language === 'ur' ? liveDecision.protection.advice_ur : liveDecision.protection.advice_en)
+                      : (() => {
+                        const alertItem = activeStageRule?.risk_alerts?.[0];
+                        if (alertItem) {
+                          if (typeof alertItem === 'string') return alertItem;
+                          return alertItem.desc ? `${alertItem.title}: ${alertItem.desc}` : alertItem.title;
+                        }
+                        return language === 'ur'
+                          ? 'پتوں پر زرد کنگی (دھبے / پاؤڈر) کا معائنہ کریں اور صبح کی دھند میں روزانہ چیک کریں۔'
+                          : (selectedField.advisory.riskAlerts?.[0] || 'Inspect leaves for early rust spots.');
+                      })()}
+                  </Text>
                 </View>
-              ))
-            )}
-          </View>
-        </View>
-      </>
-    )}
+
+                {/* Collapsible "Why this recommendation?" Rationale Card */}
+                {useLiveEngineCard && liveDecision && (
+                  <View style={styles.traceContainer}>
+                    <TouchableOpacity
+                      onPress={() => setIsTraceExpanded((v) => !v)}
+                      style={styles.traceToggleRow}
+                      activeOpacity={0.75}>
+                      <View style={styles.traceHeaderLeft}>
+                        <View style={styles.traceIconBadge}>
+                          <Ionicons name="sparkles-outline" size={14} color="#16A34A" />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.traceToggleText}>
+                            {language === 'ur' ? 'یہ مشورہ کیوں؟' : 'Why this recommendation?'}
+                          </Text>
+                          <Text style={styles.traceToggleSub}>
+                            {language === 'ur'
+                              ? 'موسم اور فصل کی حالت پر مبنی تفصیل'
+                              : 'Based on weather & crop conditions'}
+                          </Text>
+                        </View>
+                      </View>
+                      <View style={styles.traceChevronPill}>
+                        <Ionicons
+                          name={isTraceExpanded ? 'chevron-up' : 'chevron-down'}
+                          size={15}
+                          color="#15803D"
+                        />
+                      </View>
+                    </TouchableOpacity>
+
+                    {isTraceExpanded && (() => {
+                      const etc = liveDecision.computed_indices.etc_mm_day;
+                      const gust = liveDecision.computed_indices.max_gust_48h_kmh;
+                      const vpd = liveDecision.computed_indices.vpd_kpa;
+
+                      const waterNeedLabel =
+                        etc < 2.5
+                          ? (language === 'ur' ? 'کم' : 'Low')
+                          : etc <= 4.5
+                            ? (language === 'ur' ? 'درمیانی' : 'Moderate')
+                            : (language === 'ur' ? 'زیادہ' : 'High');
+
+                      const windLabel =
+                        gust < 20
+                          ? (language === 'ur' ? 'ہلکی · اسپرے محفوظ' : 'Calm · Safe to spray')
+                          : gust <= 35
+                            ? (language === 'ur' ? 'تیز ہوا · احتیاط' : 'Breezy · Use caution')
+                            : (language === 'ur' ? 'تیز آندھی · اسپرے نہ کریں' : 'Too windy · Avoid spray');
+
+                      const moistureLabel =
+                        vpd === null || vpd === undefined
+                          ? (language === 'ur' ? 'معمول کے مطابق' : 'Normal')
+                          : vpd < 0.6
+                            ? (language === 'ur' ? 'مرطوب · کنگی کا خطرہ' : 'Humid · Watch for rust')
+                            : vpd <= 1.6
+                              ? (language === 'ur' ? 'مناسب نمی' : 'Comfortable')
+                              : (language === 'ur' ? 'خشک ہوا' : 'Dry air');
+
+                      return (
+                        <View style={styles.traceBody}>
+                          {/* Plain-Language Field & Weather Summary */}
+                          <View style={styles.traceMetricsGrid}>
+                            <View style={styles.traceMetricTile}>
+                              <Text style={styles.traceMetricLabel}>
+                                {language === 'ur' ? 'پانی کی ضرورت' : 'Crop Water Need'}
+                              </Text>
+                              <Text style={styles.traceMetricValue}>{waterNeedLabel}</Text>
+                            </View>
+                            <View style={styles.traceMetricTile}>
+                              <Text style={styles.traceMetricLabel}>
+                                {language === 'ur' ? 'فصل کی عمر' : 'Crop Age'}
+                              </Text>
+                              <Text style={styles.traceMetricValue}>
+                                {language === 'ur'
+                                  ? `دن ${computedDas.das} از 140`
+                                  : `Day ${computedDas.das} of 140`}
+                              </Text>
+                            </View>
+                            <View style={styles.traceMetricTile}>
+                              <Text style={styles.traceMetricLabel}>
+                                {language === 'ur' ? 'ہوا کی صورتحال' : 'Wind Condition'}
+                              </Text>
+                              <Text style={styles.traceMetricValue}>{windLabel}</Text>
+                            </View>
+                            <View style={styles.traceMetricTile}>
+                              <Text style={styles.traceMetricLabel}>
+                                {language === 'ur' ? 'ہوا میں نمی' : 'Air Moisture'}
+                              </Text>
+                              <Text style={styles.traceMetricValue}>{moistureLabel}</Text>
+                            </View>
+                          </View>
+
+                          {/* Plain Stage Rationale Summary */}
+                          <View style={styles.traceFusionBox}>
+                            <Text style={styles.traceFusionNote}>
+                              {language === 'ur'
+                                ? liveDecision.stage_fusion.fusion_note_ur
+                                : liveDecision.stage_fusion.fusion_note_en}
+                            </Text>
+                          </View>
+                        </View>
+                      );
+                    })()}
+                  </View>
+                )}
+              </View>
+            </View>
+
+            {/* ─── Field History Timeline ─── */}
+            <View style={styles.sectionCard}>
+              <View style={styles.cardHeaderRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.sectionHeading, { fontSize: 18 * fontMultiplier }]}>{t.fieldHistory}</Text>
+                  <Text style={[styles.sectionSub, { fontSize: 12 * fontMultiplier }]}>
+                    {(activeCycle?.wheat_variety || selectedField.wheatVariety)} · {language === 'ur' ? 'بوائی' : 'Sown'} {(activeCycle?.sowing_date || selectedField.sowingDate)}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => router.push('/field-profile')}
+                  style={styles.textLinkBtn}
+                  activeOpacity={0.7}>
+                  <Text style={[styles.textLink, { fontSize: 13 * fontMultiplier }]}>{t.viewFullDetails}</Text>
+                  <Ionicons name="arrow-forward" size={14} color={Colors.light.primary} style={{ marginLeft: 4 }} />
+                </TouchableOpacity>
+              </View>
+
+              {/* Timeline entries */}
+              <View style={styles.historyTimeline}>
+                {timelineObservations.length === 0 ? (
+                  <View style={styles.emptyTimelineBox}>
+                    <View style={styles.emptyTimelineIconCircle}>
+                      <Ionicons name="camera-outline" size={24} color="#16A34A" />
+                    </View>
+                    <Text style={[styles.emptyTimelineText, { fontSize: 13 * fontMultiplier }]}>
+                      {language === 'ur'
+                        ? 'ابھی تک کوئی تصویر محفوظ نہیں ہوئی۔ پہلی تصویر اسکین کریں۔'
+                        : 'No canopy photos recorded yet. Capture your first scan to log growth progress!'}
+                    </Text>
+                    <TouchableOpacity
+                      onPress={() => router.push('/scan')}
+                      style={styles.emptyTimelineCta}
+                      activeOpacity={0.8}>
+                      <Ionicons name="scan" size={15} color="#16A34A" />
+                      <Text style={styles.emptyTimelineCtaText}>
+                        {language === 'ur' ? 'ابھی اسکین کریں' : 'Scan Canopy Now'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  timelineObservations.map((item, idx) => (
+                    <View key={item.id} style={styles.historyItem}>
+                      {/* Timeline dot + line */}
+                      <View style={styles.historyDotCol}>
+                        <View style={[styles.historyDot, { backgroundColor: STAGE_CONFIG[item.stageIndex]?.color || theme.primary }]} />
+                        {idx < timelineObservations.length - 1 && <View style={styles.historyLine} />}
+                      </View>
+
+                      {/* Entry content */}
+                      <View style={styles.historyContent}>
+                        <View style={styles.historyRow}>
+                          {item.imageUri ? (
+                            <Image source={{ uri: item.imageUri }} style={styles.photoThumb} />
+                          ) : null}
+                          <View style={styles.historyMeta}>
+                            <Text style={[styles.historyStage, { fontSize: 14 * fontMultiplier }]}>
+                              {language === 'ur' ? stageNames[item.stageIndex] : item.stageName}
+                            </Text>
+                            <Text style={styles.historyDate}>{item.date}</Text>
+                          </View>
+                          <View style={styles.confidenceChip}>
+                            <Text style={styles.confidenceChipText}>
+                              {(item.confidence * 100).toFixed(0)}% Match
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
+                    </View>
+                  ))
+                )}
+              </View>
+            </View>
+          </>
+        )}
 
         <View style={{ height: Spacing.xxxl }} />
       </ScrollView>

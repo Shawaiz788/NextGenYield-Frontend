@@ -218,3 +218,16 @@ Expand §6.2.2 to describe:
 6. **Pakistan Council of Research in Water Resources (PCRWR) / PARC / CIMMYT.** *Furrow-Irrigated Raised Bed (FIRB) Wheat Water Savings (15–35%) and Lodging Mitigation in Irrigated Plains of Punjab.*
 7. **Zadoks, J. C., Chang, T. T., & Konzak, C. F. (1974).** *A decimal code for the growth stages of cereals.* Weed Research, 14(6), 415–421 (with Spring Wheat GDD Base 0 °C thermal time milestones).
 8. **Iowa State University Extension & Agriculture Victoria.** *Spray Drift Management and Atmospheric Temperature Inversion Wind Guidelines (3–15 km/h Safe Application Window).*
+
+---
+
+### 10. Scan Capture Review, Offline Auto-Sync Queue & Advisory UX Refinement Addendum
+
+1. **Pre-Detection Photo Review & Offline Auto-Sync Queue (UC-5 Enhancement):**
+   - **Pre-Detection Review Sheet (`frontend/app/(tabs)/scan.tsx`):** Capturing a canopy photo (or picking from gallery) now opens a review sheet first instead of immediately dispatching inference. It freezes the capture-time downward pitch angle (`45°–60°` target indicator) and runs the on-device 2D Laplacian sharpness check (`createImageBitmap(blob)` canvas bridge in `frontend/components/laplacian-blur-checker.tsx`), requiring explicit user confirmation (**Detect Growth Stage**) before sending the image.
+   - **Automatic Offline Local Queue (`frontend/services/pending-scan-queue.ts`, `frontend/hooks/use-pending-scans.ts`):** When internet or the ViT-B/14 inference server is unavailable, the captured photo and its quality metadata are automatically persisted locally in `AsyncStorage` (`nextgenyield_pending_scans_v1`). As soon as `useServerHealth` detects the AI server is online again, queued scans are automatically processed in the background and surfaced via an in-screen banner and **Offline Saved Scans** modal.
+2. **Observation Precision Guardrail (`backend/app/routers/observations.py`):**
+   - Clamped `blur_score` to `[0.0, 9999.99]` (matching PostgreSQL `NUMERIC(6, 2)`), `confidence` to `[0.0, 100.0]`, and `pitch_angle_deg` to `[0.0, 90.0]` before database insertion to prevent `NumericValueOutOfRange` errors on high-frequency sharp canopy images, and aligned `index.tsx` to read the latest `captured_at` observation timestamp with immediate `setQueryData` cache updates.
+3. **Farmer-Friendly Home Advisory & Collapsible Fertilizer Breakdown (`frontend/app/(tabs)/index.tsx`):**
+   - Replaced raw ruleset identifiers (`wheat_punjab_v1`) and technical acronyms (`ETc`, `GDD`, `VPD`, `kPa`) in the collapsible *"Why this recommendation?"* card with plain-language bilingual condition tiles (*Crop Water Need*, *Crop Age*, *Wind Condition*, *Air Moisture*).
+   - Replaced the inline fertilizer numeric summary with a collapsible **Season Fertilizer Needed** breakdown (collapsed by default) showing per-product bags per acre, total bags for field acreage, and estimated PKR cost.

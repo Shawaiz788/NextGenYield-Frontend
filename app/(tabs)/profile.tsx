@@ -354,7 +354,7 @@ export default function ProfileScreen() {
                   activeOpacity={0.85}>
                   <Ionicons name="add-circle-outline" size={17} color="#FFFFFF" />
                   <Text style={styles.emptyParcelsCtaText}>
-                    {isUrdu ? '+ نقشے پر کھیت بنائیں' : '+ Demarcate Field on Map'}
+                    {isUrdu ? 'نقشے پر کھیت بنائیں' : 'Demarcate Field on Map'}
                   </Text>
                 </TouchableOpacity>
               </View>

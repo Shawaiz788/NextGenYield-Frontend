@@ -15,6 +15,7 @@ CREATE TABLE users (
     role VARCHAR(20) NOT NULL CHECK (role IN ('farmer', 'landowner', 'stakeholder')),
     district VARCHAR(50) NOT NULL,
     language_pref VARCHAR(5) NOT NULL DEFAULT 'en' CHECK (language_pref IN ('en', 'ur')),
+    is_profile_public BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

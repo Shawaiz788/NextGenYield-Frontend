@@ -725,7 +725,7 @@ export function SoilPrepGuideModal({ visible, onClose, onStartCycle }: Props) {
                   setIsOfferModalOpen(true);
                 }}>
                 <MaterialCommunityIcons name="plus" size={18} color="#16A34A" />
-                <Text style={styles.offerBtnText}>{isUrdu ? 'لسٹ کریں' : '+ List'}</Text>
+                <Text style={styles.offerBtnText}>{isUrdu ? 'لسٹ کریں' : 'List'}</Text>
               </TouchableOpacity>
             </View>
 

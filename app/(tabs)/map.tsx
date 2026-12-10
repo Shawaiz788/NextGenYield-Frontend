@@ -420,7 +420,7 @@ export default function FarmMapScreen() {
             activeOpacity={0.85}>
             <Ionicons name="add-circle" size={16} color="#FFFFFF" style={{ marginRight: 4 }} />
             <Text style={styles.addFieldBtnText}>
-              {language === 'ur' ? '+ نیا کھیت' : '+ Add Field'}
+              {language === 'ur' ? 'نیا کھیت' : 'Add Field'}
             </Text>
           </TouchableOpacity>
         </View>

@@ -318,13 +318,12 @@ export function RealLeafletMap({
       }
     );
 
-    // 2. Cadastral Layer: CartoDB Voyager
+    // 2. Cadastral / Street Layer: Esri World Topo Map (clean, neutral modern GIS look — zero API key)
     var cadastralLayer = L.tileLayer(
-      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
       {
-        subdomains: 'abcd',
         maxZoom: 19,
-        attribution: '&copy; CartoDB &copy; OpenStreetMap'
+        attribution: 'Esri World Topographic Map'
       }
     );
 

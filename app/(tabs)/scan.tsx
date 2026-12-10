@@ -29,7 +29,7 @@ import {
   useServerHealth,
   getConfidenceBadgeColor,
 } from '@/hooks/use-growth-stage';
-import { GrowthStagePrediction } from '@/services/growth-stage-api';
+import { GrowthStagePrediction, fetchServerHealth } from '@/services/growth-stage-api';
 import { useUploadObservationMutation, useObservationsQuery } from '@/hooks/use-observations';
 import { useActiveCropCycleQuery } from '@/hooks/use-crop-cycles';
 import { validateVisionPrediction } from '@/services/stage-guard';
@@ -168,6 +168,11 @@ export default function CameraScanScreen() {
   const [prediction, setPrediction] = useState<GrowthStagePrediction | null>(null);
   const [inferenceError, setInferenceError] = useState<string | null>(null);
   const [tempUrlInput, setTempUrlInput] = useState(baseUrl);
+  const [isTestingConnection, setIsTestingConnection] = useState(false);
+  const [connectionTestResult, setConnectionTestResult] = useState<{
+    status: 'online' | 'offline';
+    message: string;
+  } | null>(null);
   const [saveSuccessToast, setSaveSuccessToast] = useState(false);
   const uploadObsMutation = useUploadObservationMutation();
   const { data: activeCycle } = useActiveCropCycleQuery(selectedField?.id);
@@ -536,12 +541,62 @@ export default function CameraScanScreen() {
     }, 1200);
   };
 
+  // ─── Test Server Connection (Live Health Endpoint Check) ────────────────
+  const handleTestServerConnection = async () => {
+    const cleanUrl = (tempUrlInput.trim() || baseUrl).replace(/\/+$/, '');
+    if (!cleanUrl || isTestingConnection) return;
+
+    setIsTestingConnection(true);
+    setConnectionTestResult(null);
+
+    if (cleanUrl !== baseUrl) {
+      setBaseUrl(cleanUrl);
+    }
+
+    const start = Date.now();
+    try {
+      const health = await fetchServerHealth(cleanUrl);
+      const elapsed = Date.now() - start;
+      const healthy = health?.status === 'healthy' || health?.status === 'online' || Boolean(health?.model_loaded);
+
+      if (healthy) {
+        const deviceInfo = health?.device ? ` · ${health.device}` : '';
+        setConnectionTestResult({
+          status: 'online',
+          message: isUrdu
+            ? `اے آئی سرور آن لائن ہے (${elapsed}ms${deviceInfo})`
+            : `AI Server Online · ${elapsed}ms${deviceInfo}`,
+        });
+      } else {
+        setConnectionTestResult({
+          status: 'offline',
+          message: isUrdu
+            ? `سرور جواب دے رہا ہے لیکن ماڈل تیار نہیں (${health?.status || 'unhealthy'})`
+            : `Server responded but model is not ready (${health?.status || 'unhealthy'})`,
+        });
+      }
+    } catch (err: any) {
+      logger.warn('[NextGenYield:Scan] Manual health check failed:', err?.message || err);
+      setConnectionTestResult({
+        status: 'offline',
+        message: isUrdu
+          ? 'سرور سے رابطہ نہیں ہو سکا۔ یو آر ایل یا انٹرنیٹ چیک کریں۔'
+          : `Unreachable: ${err?.message || 'Could not connect to AI server'}`,
+      });
+    } finally {
+      setIsTestingConnection(false);
+      // Immediately refresh the TanStack Query health state so the AI Online/Offline pill updates
+      setTimeout(() => refetchHealth(), 100);
+    }
+  };
+
   // ─── Save Server URL ─────────────────────────────────────────────────────
   const handleSaveServerUrl = () => {
     if (tempUrlInput.trim()) {
       setBaseUrl(tempUrlInput.trim());
+      setConnectionTestResult(null);
       setIsServerSettingsOpen(false);
-      setTimeout(() => refetchHealth(), 300);
+      setTimeout(() => refetchHealth(), 200);
     }
   };
 
@@ -649,6 +704,7 @@ export default function CameraScanScreen() {
             style={[styles.serverStatusPill, isOnline ? styles.serverOnline : styles.serverOffline]}
             onPress={() => {
               setTempUrlInput(baseUrl);
+              setConnectionTestResult(null);
               setIsServerSettingsOpen(true);
             }}
             activeOpacity={0.8}>
@@ -1532,14 +1588,57 @@ export default function CameraScanScreen() {
             <Text style={styles.settingsInputLabel}>{t.serverUrlLabel}</Text>
             <TextInput
               value={tempUrlInput}
-              onChangeText={setTempUrlInput}
+              onChangeText={(txt) => {
+                setTempUrlInput(txt);
+                if (connectionTestResult) setConnectionTestResult(null);
+              }}
               placeholder="https://your-tunnel.link or http://192.168.1.X:8000"
               style={styles.serverTextInput}
               autoCapitalize="none"
               autoCorrect={false}
             />
 
+            {connectionTestResult && (
+              <View
+                style={[
+                  styles.testResultBanner,
+                  connectionTestResult.status === 'online'
+                    ? styles.testResultOnline
+                    : styles.testResultOffline,
+                ]}>
+                <Ionicons
+                  name={connectionTestResult.status === 'online' ? 'checkmark-circle' : 'alert-circle'}
+                  size={16}
+                  color={connectionTestResult.status === 'online' ? '#15803D' : '#DC2626'}
+                />
+                <Text
+                  style={[
+                    styles.testResultText,
+                    { color: connectionTestResult.status === 'online' ? '#15803D' : '#991B1B' },
+                  ]}>
+                  {connectionTestResult.message}
+                </Text>
+              </View>
+            )}
+
             <View style={styles.settingsActionsRow}>
+              <TouchableOpacity
+                style={[styles.settingsTestBtn, isTestingConnection && { opacity: 0.7 }]}
+                disabled={isTestingConnection}
+                onPress={handleTestServerConnection}
+                activeOpacity={0.85}>
+                {isTestingConnection ? (
+                  <ActivityIndicator size="small" color="#16A34A" style={{ marginRight: 6 }} />
+                ) : (
+                  <Ionicons name="pulse-outline" size={16} color="#16A34A" style={{ marginRight: 5 }} />
+                )}
+                <Text style={styles.settingsTestBtnText}>
+                  {isTestingConnection
+                    ? (isUrdu ? 'چیک ہو رہا ہے...' : 'Testing...')
+                    : t.aiTestConnection}
+                </Text>
+              </TouchableOpacity>
+
               <TouchableOpacity
                 style={styles.settingsSaveBtn}
                 onPress={handleSaveServerUrl}
@@ -2777,6 +2876,46 @@ const styles = StyleSheet.create({
   settingsActionsRow: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: 10,
+  },
+  settingsTestBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#16A34A',
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: Radius.sm,
+  },
+  settingsTestBtnText: {
+    fontFamily: FontFamily.bold,
+    color: '#15803D',
+    fontSize: 12,
+  },
+  testResultBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginBottom: 12,
+  },
+  testResultOnline: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#BBF7D0',
+  },
+  testResultOffline: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FECACA',
+  },
+  testResultText: {
+    flex: 1,
+    fontFamily: FontFamily.semiBold,
+    fontSize: 11.5,
   },
   settingsSaveBtn: {
     flexDirection: 'row',

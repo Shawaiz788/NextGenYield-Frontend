@@ -589,3 +589,23 @@ CreatedAt & Timestamp & No & - & - & Listing creation timestamp. \\ \hline
 | `frontend/app/(tabs)/index.tsx` | Home Dashboard | Added soil prep prompt on fallow field and quick platform service shortcuts |
 | `frontend/app/(tabs)/profile.tsx` | User Profile | Added Farm Management & Agri Services hub |
 | `frontend/REPORT TEMPLATE/schema.sql` | SQL Schema | Updated PostgreSQL DDL schema with all 11 new tables and indexes |
+
+---
+
+## 9. Incremental Schema & Feature Addendum (Account Visibility, Community Field History & Query Optimization)
+
+### 9.1 `users` Table Schema Update (`tab:user_table`)
+Add the following attribute to the existing `users` table (idempotently migrated via `backend/app/database.py` on startup):
+
+| Attribute | Data Type | Null | Constraints / Default | Description |
+| :--- | :--- | :---: | :--- | :--- |
+| `is_profile_public` | `BOOLEAN` | No | `DEFAULT TRUE` | Controls whether neighboring farmers can inspect this user's field history (active crop cycle, seed/fertilizer inputs, irrigation/fertilizer dates, and canopy scan logs) in read-only mode on the community map. |
+
+### 9.2 New Functional Requirements (Account Privacy & Neighbor Field History)
+- **FR-41 (Default-Public Account Visibility Toggle):** All farmer accounts shall default to **Public** (`is_profile_public = TRUE`). Farmers may switch their account to **Private** (`is_profile_public = FALSE`) at any time in Profile Settings (`PUT /api/v1/auth/me`).
+- **FR-42 (Read-Only Neighbor Field History on Map):** When tapping a neighboring farmer's parcel on the Satellite Map whose owner has `is_profile_public = TRUE`, the system shall allow opening the full Field Profile (`/field-profile?fieldId=...&readOnly=1`) in read-only mode, displaying the active crop cycle, wheat seed variety, seed company, fertilizer company, sowing method, applied fertilizer dates, completed irrigation dates, and recorded canopy scan history—while disabling all edit, toggle, start-cycle, and delete actions.
+- **FR-43 (Backend Privacy Enforcement):** When `is_profile_public = FALSE`, `GET /api/v1/fields/{field_id}`, `GET /api/v1/crop-cycles/field/{field_id}/active`, and `GET /api/v1/observations/cycle/{cycle_id}` shall return `HTTP 403 Forbidden` to non-owner / non-delegated callers, and the map card shall display a *"Private Profile — Field history hidden by owner"* lock notice.
+
+### 9.3 Backend Performance Optimization
+- **Batch Field Hydration (`backend/app/routers/fields.py`):** Replaced per-field N+1 SQL lookups in `GET /api/v1/fields/?include_community=true` with `batch_enrich_fields()` and a batched `User` lookup, reducing community map loading from hundreds of sequential roundtrips to **3 SQL queries total** (`CropCycle`, `FieldObservation`, `User`).
+- **Optimistic Map Mutations (`frontend/hooks/use-fields.ts`):** Updated `useCreateFieldMutation`, `useUpdateFieldMutation`, and `useDeleteFieldMutation` to update TanStack Query caches immediately (`setQueriesData` / `onMutate` with error rollback) so newly drawn or deleted fields reflect instantaneously on the Leaflet map.
