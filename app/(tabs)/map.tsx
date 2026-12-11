@@ -1178,7 +1178,7 @@ const styles = StyleSheet.create({
   thumbZoneMapFab: {
     position: 'absolute',
     bottom: 20,
-    right: 16,
+    left: 16,
     zIndex: 90,
     minHeight: 48,
     flexDirection: 'row',
