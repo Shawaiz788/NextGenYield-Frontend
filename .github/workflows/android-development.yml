@@ -38,7 +38,11 @@ jobs:
           cache-dependency-path: package-lock.json
 
       - run: npm ci
-      - run: npx tsc --noEmit
+      - name: Type-check with Expo's generated environment types
+        run: |
+          # A clean checkout hasn't run Expo CLI to generate this ignored file yet.
+          echo '/// <reference types="expo/types" />' > expo-env.d.ts
+          npx tsc --noEmit
       - name: Generate Android project
         run: npx expo prebuild --platform android --no-install
       - name: Build Expo development client
