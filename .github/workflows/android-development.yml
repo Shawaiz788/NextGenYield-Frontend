@@ -1,0 +1,62 @@
+name: Android development APK
+
+on:
+  push:
+    branches: [feat/ui-ux-dev-apk]
+    paths:
+      - '**'
+      - '!**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-development-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      APP_VARIANT: development
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: package-lock.json
+
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - name: Generate Android project
+        run: npx expo prebuild --platform android --no-install
+      - name: Build Expo development client
+        working-directory: android
+        run: ./gradlew :app:assembleDebug --no-daemon --max-workers=2 --stacktrace
+      - name: Verify development package and signature
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" verify "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='com.anonymous.NextGenYield.dev'" "$RUNNER_TEMP/badging.txt"
+          mv "$apk" NextGenYield-dev.apk
+      - name: Upload development APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NextGenYield-dev-${{ github.run_number }}
+          path: NextGenYield-dev.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
