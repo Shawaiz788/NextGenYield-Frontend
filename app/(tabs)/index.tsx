@@ -6,7 +6,7 @@ import {
   ScrollView,
   TouchableOpacity,
   Image,
-  Alert,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
@@ -67,25 +67,9 @@ export default function DashboardScreen() {
   const [dismissedDecisionBanner, setDismissedDecisionBanner] = useState(false);
   const [inspectedStageIndex, setInspectedStageIndex] = useState<number | null>(null);
 
-  const handleStartCyclePress = () => {
-    Alert.alert(
-      language === 'ur' ? 'زمین کی تیاری کا جائزہ' : 'Soil Pre-processing Guide',
-      language === 'ur'
-        ? 'کیا آپ بوائی سے قبل زمین کی تیاری اور لیزر لیولنگ مشینری کا معلوماتی ٹیوٹوریل دیکھنا چاہتے ہیں؟'
-        : 'Before sowing, would you like to review the Soil Pre-processing Guide & rent equipment (Laser leveler, rotavator)?',
-      [
-        {
-          text: language === 'ur' ? 'براہ راست بوائی' : 'Skip to Sowing',
-          style: 'cancel',
-          onPress: () => setIsStartCycleOpen(true),
-        },
-        {
-          text: language === 'ur' ? 'زمین کی تیاری دیکھیں' : 'View Soil Guide',
-          onPress: () => setIsSoilPrepOpen(true),
-        },
-      ]
-    );
-  };
+  const fieldStrip = React.useRef<ScrollView>(null);
+  const fieldOffsets = React.useRef<Record<string, number>>({});
+
   const {
     data: backendFields,
     isLoading: isFieldsLoading,
@@ -338,6 +322,13 @@ export default function DashboardScreen() {
     5: t.stage5Desc,
   };
 
+  const isUrdu = language === 'ur';
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width < 380 * fontMultiplier * fontScale;
+  const twoColumns = width < 360 * fontMultiplier * fontScale;
+  const locationLabel = !userLocation.isLoading && !userLocation.isPermissionGranted
+    ? (isUrdu ? 'مقام کی اجازت نہیں' : 'Location access off')
+    : userLocation.displayText;
   const isAudioActive = playingAudioId === 'dashboard_advice';
 
   return (
@@ -346,23 +337,27 @@ export default function DashboardScreen() {
       <View style={styles.header}>
         <View style={styles.headerTopRow}>
           <View style={styles.brandRow}>
-            <View style={styles.logoCircle}>
-              <MaterialCommunityIcons name="sprout" size={18} color="#FFFFFF" />
-            </View>
+            {!compact && (
+              <View style={styles.logoCircle}>
+                <MaterialCommunityIcons name="sprout" size={18} color="#FFFFFF" />
+              </View>
+            )}
             <View style={styles.brandTextCol}>
               <View style={styles.appNameRow}>
                 <Text numberOfLines={1} style={[styles.appName, { fontSize: 15 * fontMultiplier }]}>
                   NextGenYield
                 </Text>
-                <View style={styles.livePill}>
-                  <View style={styles.liveDot} />
-                  <Text style={styles.liveText}>AI</Text>
-                </View>
+                {!compact && (
+                  <View style={styles.livePill}>
+                    <View style={styles.liveDot} />
+                    <Text style={styles.liveText}>AI</Text>
+                  </View>
+                )}
               </View>
               <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.appLocation, { fontSize: 10.5 * fontMultiplier }]}>
                 {fieldWeather
-                  ? `${userLocation.displayText} · ${fieldWeather.temperatureC}°C ${fieldWeather.emoji}`
-                  : userLocation.displayText}
+                  ? `${locationLabel} · ${fieldWeather.temperatureC}°C ${fieldWeather.emoji}`
+                  : locationLabel}
               </Text>
             </View>
           </View>
@@ -373,7 +368,8 @@ export default function DashboardScreen() {
               onPress={() => router.push('/profile')}
               style={styles.profileAvatarBtn}
               activeOpacity={0.8}
-              accessibilityLabel="Farmer Profile">
+              accessibilityRole="button"
+              accessibilityLabel={isUrdu ? 'پروفائل' : 'Farmer profile'}>
               <View style={styles.profileAvatarCircle}>
                 <Ionicons name="person" size={13} color="#FFFFFF" />
               </View>
@@ -384,6 +380,7 @@ export default function DashboardScreen() {
         {/* Field Switcher Carousel */}
         {activeFields.length > 0 && (
           <ScrollView
+            ref={fieldStrip}
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.fieldChipsList}>
@@ -392,32 +389,39 @@ export default function DashboardScreen() {
               const isFallow = f.cycleStatus === 'not_started';
               const varietyLabel = isFallow
                 ? (language === 'ur' ? 'تیار زمین' : 'Fallow')
-                : (f.wheatVariety || 'Wheat');
+                : (f.wheatVariety || (isUrdu ? 'گندم' : 'Wheat'));
+              const fieldName = f.displayName?.trim() || f.code;
+              const detail = fieldName === f.code ? varietyLabel : `${f.code} · ${varietyLabel}`;
 
               return (
                 <TouchableOpacity
                   key={f.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  onLayout={e => { fieldOffsets.current[f.id] = e.nativeEvent.layout.x; }}
+                  accessibilityLabel={`${fieldName}, ${detail}, ${f.areaAcres} ${isUrdu ? 'ایکڑ' : 'acres'}`}
                   onPress={() => {
                     setInspectedStageIndex(null);
                     setSelectedFieldId(f.id);
+                    fieldStrip.current?.scrollTo({ x: fieldOffsets.current[f.id] ?? 0 });
                   }}
                   style={[styles.fieldCardChip, active && styles.fieldCardChipActive]}
                   activeOpacity={0.7}>
                   <View style={styles.fieldChipHeader}>
                     <View style={[styles.fieldStatusDot, { backgroundColor: isFallow ? '#D97706' : (active ? '#16A34A' : '#94A3B8') }]} />
-                    <Text style={[styles.fieldChipCode, active && styles.fieldChipCodeActive, { fontSize: 12 * fontMultiplier }]}>
-                      {f.code}
+                    <Text numberOfLines={1} style={[styles.fieldChipCode, active && styles.fieldChipCodeActive, { fontSize: 12 * fontMultiplier }]}>
+                      {fieldName}
                     </Text>
                     <View style={[styles.acresBadge, active && styles.acresBadgeActive]}>
                       <Text style={[styles.acresText, active && styles.acresTextActive]}>
-                        {f.areaAcres} ac
+                        {f.areaAcres} {isUrdu ? 'ایکڑ' : 'ac'}
                       </Text>
                     </View>
                   </View>
                   <Text
                     numberOfLines={1}
                     style={[styles.fieldChipVariety, active && styles.fieldChipVarietyActive, { fontSize: 11 * fontMultiplier }]}>
-                    {varietyLabel}
+                    {detail}
                   </Text>
                 </TouchableOpacity>
               );
@@ -446,19 +450,19 @@ export default function DashboardScreen() {
         {/* Color-Coded Category Quick Services Bar */}
         <View style={styles.quickServicesRow}>
           <TouchableOpacity
-            style={styles.quickServiceCard}
+            style={[styles.quickServiceCard, twoColumns && styles.wideServiceCard]}
             activeOpacity={0.8}
             onPress={() => setIsSoilPrepOpen(true)}>
             <View style={[styles.quickServiceIconWrap, { backgroundColor: '#FEF3C7' }]}>
               <MaterialCommunityIcons name="tractor" size={20} color="#D97706" />
             </View>
-            <Text style={styles.quickServiceLabel} numberOfLines={1}>
+            <Text style={[styles.quickServiceLabel, { fontSize: 11 * fontMultiplier }]}>
               {language === 'ur' ? 'زمین و مشینری' : 'Soil & Hire'}
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.quickServiceCard}
+            style={[styles.quickServiceCard, twoColumns && styles.wideServiceCard]}
             activeOpacity={0.8}
             onPress={() => {
               setTeamModalTab(pendingInvitationsCount > 0 ? 'invitations' : 'team');
@@ -472,31 +476,31 @@ export default function DashboardScreen() {
                 </View>
               )}
             </View>
-            <Text style={styles.quickServiceLabel} numberOfLines={1}>
+            <Text style={[styles.quickServiceLabel, { fontSize: 11 * fontMultiplier }]}>
               {language === 'ur' ? 'فارم ٹیم' : 'Farm Team'}
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.quickServiceCard}
+            style={[styles.quickServiceCard, twoColumns && styles.wideServiceCard]}
             activeOpacity={0.8}
             onPress={() => router.push('/(tabs)/marketplace' as any)}>
             <View style={[styles.quickServiceIconWrap, { backgroundColor: '#DCFCE7' }]}>
               <Ionicons name="cart" size={19} color="#16A34A" />
             </View>
-            <Text style={styles.quickServiceLabel} numberOfLines={1}>
+            <Text style={[styles.quickServiceLabel, { fontSize: 11 * fontMultiplier }]}>
               {language === 'ur' ? 'مارکیٹ' : 'Market'}
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.quickServiceCard}
+            style={[styles.quickServiceCard, twoColumns && styles.wideServiceCard]}
             activeOpacity={0.8}
             onPress={() => router.push('/(tabs)/community' as any)}>
             <View style={[styles.quickServiceIconWrap, { backgroundColor: '#F3E8FF' }]}>
               <Ionicons name="chatbubbles" size={19} color="#9333EA" />
             </View>
-            <Text style={styles.quickServiceLabel} numberOfLines={1}>
+            <Text style={[styles.quickServiceLabel, { fontSize: 11 * fontMultiplier }]}>
               {language === 'ur' ? 'کمیونٹی' : 'Community'}
             </Text>
           </TouchableOpacity>
@@ -545,65 +549,59 @@ export default function DashboardScreen() {
             onRetry={() => refetchFields()}
           />
         ) : !isFieldDemarcated ? (
-          /* ─── Personalized New-User Welcome & Guided 3-Step Setup ─── */
           <View style={styles.emptyFieldsCard}>
             <View style={styles.emptyFieldsHalo}>
               <View style={styles.emptyFieldsIconCircle}>
-                <MaterialCommunityIcons name="map-marker-path" size={38} color="#16A34A" />
+                <MaterialCommunityIcons name="map-marker-path" size={38} color={theme.primary} />
               </View>
             </View>
-            <Text style={[styles.emptyFieldsTitle, { fontSize: 20 * fontMultiplier }]}>
-              {language === 'ur' ? 'آئیے آپ کے کھیت کی نگرانی شروع کریں' : 'Welcome! Set Up Your First Field'}
+            <Text accessibilityRole="header" style={[styles.emptyFieldsTitle, { fontSize: 20 * fontMultiplier }]}>
+              {isUrdu ? 'اپنا پہلا کھیت شامل کریں' : 'Add your first field'}
             </Text>
-            <Text style={[styles.emptyFieldsDesc, { fontSize: 13.5 * fontMultiplier }]}>
-              {language === 'ur'
-                ? 'صرف ۳ آسان مراحل میں سیٹلائٹ باؤنڈری بنائیں اور ۱۴۰ دن کا خودکار زرعی شیڈول حاصل کریں۔'
-                : 'Get personalized 140-day wheat irrigation, nutrient, and AI vision advisories in 3 quick steps:'}
+            <Text style={[styles.emptyFieldsDesc, { fontSize: 14 * fontMultiplier, lineHeight: 22 * fontMultiplier }]}>
+              {isUrdu
+                ? 'نقشے پر اپنا کھیت تلاش کریں اور اس کی حد بندی کر کے محفوظ کریں۔'
+                : 'Find your field on the map, draw its boundary and save it.'}
             </Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => router.push('/map')}
+              style={[styles.emptyFieldsBtn, isUrdu && styles.reverseRow]}
+              activeOpacity={0.85}>
+              <Ionicons name="map-outline" size={20} color="#FFFFFF" />
+              <Text style={[styles.emptyFieldsBtnText, { fontSize: 15 * fontMultiplier }]}>
+                {isUrdu ? 'نقشہ کھولیں' : 'Open map'}
+              </Text>
+            </TouchableOpacity>
 
             <View style={styles.onboardingStepsList}>
+              <Text style={[styles.nextStepsHeading, isUrdu && styles.rightAlign, { fontSize: 14 * fontMultiplier }]}>
+                {isUrdu ? 'کھیت محفوظ کرنے کے بعد' : 'After you save your field'}
+              </Text>
               {[
                 {
-                  num: '1',
-                  en: 'Draw your parcel boundary on Satellite Map',
-                  ur: 'سیٹلائٹ نقشے پر کھیت کی باؤنڈری بنائیں',
-                  icon: 'map-outline' as const,
-                },
-                {
-                  num: '2',
-                  en: 'Select wheat variety & fertilizer brand once',
-                  ur: 'بیج کی قسم اور کھاد کمپنی منتخب کریں',
+                  en: 'Choose your wheat variety and fertilizer to start your 140-day schedule.',
+                  ur: 'گندم کی قسم اور کھاد منتخب کر کے ۱۴۰ دن کا شیڈول شروع کریں۔',
                   icon: 'leaf-outline' as const,
                 },
                 {
-                  num: '3',
-                  en: 'Scan canopy photos for live AI stage tracking',
-                  ur: 'فصل کی تصویر اسکین کر کے مرحلہ چیک کریں',
+                  en: 'Scan your wheat with the camera to check its growth stage.',
+                  ur: 'گندم کی نشوونما کا مرحلہ جاننے کے لیے کیمرے سے فصل اسکین کریں۔',
                   icon: 'camera-outline' as const,
                 },
-              ].map((st) => (
-                <View key={st.num} style={styles.onboardingStepRow}>
-                  <View style={styles.onboardingStepBadge}>
-                    <Text style={styles.onboardingStepNum}>{st.num}</Text>
-                  </View>
-                  <Text style={styles.onboardingStepText}>
-                    {language === 'ur' ? st.ur : st.en}
+              ].map(step => (
+                <View key={step.icon} style={[styles.onboardingStepRow, isUrdu && styles.reverseRow]}>
+                  <Ionicons name={step.icon} size={20} color={theme.primaryDark} />
+                  <Text style={[
+                    styles.onboardingStepText,
+                    isUrdu && styles.rightAlign,
+                    { fontSize: 13 * fontMultiplier, lineHeight: 21 * fontMultiplier },
+                  ]}>
+                    {isUrdu ? step.ur : step.en}
                   </Text>
-                  <Ionicons name={st.icon} size={16} color="#16A34A" />
                 </View>
               ))}
             </View>
-
-            <TouchableOpacity
-              onPress={() => router.push('/map')}
-              style={styles.emptyFieldsBtn}
-              activeOpacity={0.85}>
-              <Ionicons name="map" size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
-              <Text style={[styles.emptyFieldsBtnText, { fontSize: 15 * fontMultiplier }]}>
-                {language === 'ur' ? 'نقشے پر باؤنڈری بنائیں' : 'Demarcate Field on Map'}
-              </Text>
-              <Ionicons name="arrow-forward" size={16} color="#FFFFFF" style={{ marginLeft: 6 }} />
-            </TouchableOpacity>
           </View>
         ) : !isCycleActive ? (
           /* ─── Fallow / Unstarted Cycle Card ─── */
@@ -617,41 +615,43 @@ export default function DashboardScreen() {
                 <View style={{ flex: 1, marginLeft: Spacing.md }}>
                   <View style={styles.fallowBadge}>
                     <Text style={styles.fallowBadgeText}>
-                      {language === 'ur' ? 'فصل شروع نہیں ہوئی' : 'CYCLE NOT STARTED'}
+                      {language === 'ur' ? 'فصل شروع نہیں ہوئی' : 'Cycle not started'}
                     </Text>
                   </View>
                   <Text style={[styles.fallowTitle, { fontSize: 18 * fontMultiplier }]}>
                     {selectedField.displayName}
                   </Text>
                   <Text style={styles.fallowSub}>
-                    {selectedField.areaAcres} Acres · {selectedField.soilTexture}
+                    {selectedField.areaAcres} {isUrdu ? 'ایکڑ' : 'acres'} · {selectedField.soilTexture}
                   </Text>
                 </View>
               </View>
 
-              <Text style={[styles.fallowDesc, { fontSize: 13 * fontMultiplier }]}>
-                {language === 'ur'
-                  ? 'اس کھیت کی باؤنڈری محفوظ ہے اور زمین بوائی کے لیے تیار ہے۔ بیج کی قسم اور کھاد کمپنی منتخب کر کے 140 دن کا دورانیہ شروع کریں۔'
-                  : 'This field boundary is registered and ready for sowing. Choose your wheat seed variety and fertilizer company once to activate your 140-day schedule.'}
+              <Text style={[styles.fallowDesc, isUrdu && styles.rightAlign, { fontSize: 14 * fontMultiplier, lineHeight: 22 * fontMultiplier }]}>
+                {isUrdu
+                  ? 'بوائی کی تاریخ، گندم کی قسم اور کھاد منتخب کر کے ۱۴۰ دن کا شیڈول بنائیں۔'
+                  : 'Choose your sowing date, wheat variety and fertilizer to plan the next 140 days.'}
               </Text>
 
               <TouchableOpacity
-                onPress={() => setIsSoilPrepOpen(true)}
-                style={[styles.startCycleButton, { backgroundColor: '#D97706', marginBottom: 10 }]}
+                accessibilityRole="button"
+                onPress={() => setIsStartCycleOpen(true)}
+                style={[styles.startCycleButton, isUrdu && styles.reverseRow]}
                 activeOpacity={0.85}>
-                <MaterialCommunityIcons name="tractor" size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
-                <Text style={[styles.startCycleButtonText, { fontSize: 14 * fontMultiplier }]}>
-                  {language === 'ur' ? 'زمین کی تیاری اور مشینری کرایہ' : 'Soil Prep & Machinery Rentals'}
+                <MaterialCommunityIcons name="sprout" size={18} color="#FFFFFF" />
+                <Text style={[styles.startCycleButtonText, { fontSize: 15 * fontMultiplier }]}>
+                  {isUrdu ? 'فصل کا دورانیہ شروع کریں' : 'Start crop cycle'}
                 </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
-                onPress={handleStartCyclePress}
-                style={styles.startCycleButton}
+                accessibilityRole="button"
+                onPress={() => setIsSoilPrepOpen(true)}
+                style={[styles.soilGuideButton, isUrdu && styles.reverseRow]}
                 activeOpacity={0.85}>
-                <MaterialCommunityIcons name="sprout" size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
-                <Text style={[styles.startCycleButtonText, { fontSize: 15 * fontMultiplier }]}>
-                  {language === 'ur' ? 'فصل کا دورانیہ شروع کریں' : 'Start Crop Cycle'}
+                <MaterialCommunityIcons name="tractor" size={18} color="#B45309" />
+                <Text style={[styles.startCycleButtonText, { color: '#B45309', fontSize: 14 * fontMultiplier }]}>
+                  {isUrdu ? 'زمین کی تیاری اور مشینری کا کرایہ' : 'Soil prep and rentals'}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -925,7 +925,6 @@ export default function DashboardScreen() {
 
                   <TouchableOpacity
                     onPress={() => {
-                      const isUrdu = language === 'ur';
                       if (useLiveEngineCard && liveDecision) {
                         playAudio('dashboard_advice', isUrdu ? liveDecision.audio_script_ur : liveDecision.audio_script_en);
                         return;
@@ -1488,6 +1487,7 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   appName: {
+    flexShrink: 1,
     fontFamily: FontFamily.extraBold,
     color: '#0F172A',
     letterSpacing: -0.3,
@@ -1526,6 +1526,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   fieldCardChip: {
+    maxWidth: 235,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: Radius.md,
@@ -1554,6 +1555,7 @@ const styles = StyleSheet.create({
     borderRadius: 3.5,
   },
   fieldChipCode: {
+    flexShrink: 1,
     fontFamily: FontFamily.bold,
     color: '#334155',
   },
@@ -1615,11 +1617,13 @@ const styles = StyleSheet.create({
     gap: Spacing.lg,
   },
   quickServicesRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     gap: Spacing.sm,
   },
   quickServiceCard: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: '21%',
     ...CardStyle,
     borderRadius: Radius.md,
     paddingVertical: 12,
@@ -1628,6 +1632,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     minHeight: 72,
   },
+  wideServiceCard: { flexBasis: '45%' },
   quickServiceIconWrap: {
     width: 36,
     height: 36,
@@ -1637,7 +1642,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   quickServiceLabel: {
-    fontSize: 11,
+    textAlign: 'center',
     fontFamily: FontFamily.semiBold,
     color: Colors.light.textBody,
   },
@@ -1682,46 +1687,35 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.regular,
     color: Colors.light.textCaption,
     textAlign: 'center',
-    lineHeight: 21,
     marginBottom: 20,
     maxWidth: 340,
   },
+  reverseRow: { flexDirection: 'row-reverse' },
+  rightAlign: { textAlign: 'right', writingDirection: 'rtl' },
   onboardingStepsList: {
     width: '100%',
-    gap: 10,
-    marginBottom: 24,
+    gap: 12,
+    marginTop: Spacing.xxl,
+    borderTopWidth: 1,
+    borderTopColor: Colors.light.border,
+    paddingTop: Spacing.lg,
+  },
+  nextStepsHeading: {
+    fontFamily: FontFamily.bold,
+    color: Colors.light.text,
   },
   onboardingStepRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: '#F8FAFC',
-    borderRadius: Radius.md,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  onboardingStepBadge: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: '#DCFCE7',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  onboardingStepNum: {
-    fontFamily: FontFamily.bold,
-    fontSize: 12,
-    color: '#15803D',
   },
   onboardingStepText: {
     flex: 1,
     fontFamily: FontFamily.medium,
-    fontSize: 12.5,
     color: Colors.light.textBody,
   },
   emptyFieldsBtn: {
+    gap: Spacing.sm,
     width: '100%',
     minHeight: 52,
     flexDirection: 'row',
@@ -1734,6 +1728,8 @@ const styles = StyleSheet.create({
     ...PrimaryButtonShadow,
   },
   emptyFieldsBtnText: {
+    flexShrink: 1,
+    textAlign: 'center',
     fontFamily: FontFamily.bold,
     color: '#FFFFFF',
   },
@@ -1842,7 +1838,16 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     marginBottom: Spacing.lg,
   },
+  soilGuideButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    marginTop: Spacing.sm,
+    minHeight: 48,
+  },
   startCycleButton: {
+    gap: Spacing.sm,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1856,6 +1861,8 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   startCycleButtonText: {
+    flexShrink: 1,
+    textAlign: 'center',
     fontFamily: FontFamily.bold,
     color: '#FFFFFF',
   },

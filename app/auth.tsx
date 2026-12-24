@@ -6,6 +6,7 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
@@ -60,11 +61,23 @@ function validateAndFormatPhone(phone: string): { valid: boolean; formatted: str
  * Features TanStack Query mutations, progressive button states,
  * and comprehensive input validation.
  */
+const districts = {
+  Faisalabad: 'فیصل آباد', Lahore: 'لاہور', Multan: 'ملتان',
+  Sahiwal: 'ساہیوال', Sargodha: 'سرگودھا', Sheikhupura: 'شیخوپورہ',
+} as const;
+
 export default function AuthScreen() {
   const { login, language, setLanguage, userProfile } = useApp();
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [showPin, setShowPin] = useState(false);
   const scrollViewRef = useRef<ScrollView>(null);
+
+  const nameRef = useRef<TextInput>(null);
+  const phoneRef = useRef<TextInput>(null);
+  const districtRef = useRef<TextInput>(null);
+  const pinRef = useRef<TextInput>(null);
+  const formTop = useRef(0);
+  const districtTop = useRef(0);
 
   // Form state - inputs start completely empty by default
   const [fullName, setFullName] = useState('');
@@ -93,6 +106,29 @@ export default function AuthScreen() {
 
   const isUrdu = language === 'ur';
 
+  const [focused, setFocused] = useState<keyof typeof errors | null>(null);
+  const focusProps = (field: keyof typeof errors) => ({
+    onFocus: () => setFocused(field),
+    onBlur: () => setFocused(null),
+  });
+  const inputState = (field: keyof typeof errors) => {
+    if (errors[field]) return [styles.inputWrapperError, focused === field && styles.focusedError];
+    return focused === field && styles.inputWrapperFocused;
+  };
+  const busy = submitStatus !== 'idle';
+  const rtlText = isUrdu && styles.rtlText;
+  const rtlRow = isUrdu && styles.rtlRow;
+
+  const changeMode = (next: typeof mode) => {
+    if (busy || mode === next) return;
+    Keyboard.dismiss();
+    setShowPin(false);
+    setMode(next);
+    setErrors({});
+    setBackendError(null);
+    scrollViewRef.current?.scrollTo({ y: 0 });
+  };
+
   // TanStack Query Mutations
   const loginMutation = useLoginMutation();
   const registerMutation = useRegisterMutation();
@@ -115,15 +151,15 @@ export default function AuthScreen() {
         newErrors.phoneNumber = isUrdu ? 'موبائل نمبر درج کرنا ضروری ہے' : 'Mobile number is required';
       } else {
         newErrors.phoneNumber = isUrdu
-          ? 'درست موبائل نمبر درج کریں (مثال: 300 1234567)'
-          : 'Enter a valid 10-digit mobile number (e.g. 300 1234567)';
+          ? 'درست موبائل نمبر درج کریں (مثال: 0300 1234567)'
+          : 'Use 0300 1234567 or +92 300 1234567';
       }
     }
 
-    // 2. Validate PIN / Password
+    // 2. Validate PIN
     const trimmedPin = pin.trim();
     if (!trimmedPin) {
-      newErrors.pin = isUrdu ? 'پن کوڈ درج کرنا ضروری ہے' : 'PIN / Password is required';
+      newErrors.pin = isUrdu ? 'پن کوڈ درج کرنا ضروری ہے' : 'PIN is required';
     } else if (trimmedPin.length < 4) {
       newErrors.pin = isUrdu
         ? 'پن کوڈ کم از کم 4 ہندسوں پر مشتمل ہونا چاہیے'
@@ -141,7 +177,7 @@ export default function AuthScreen() {
           : 'Name must be at least 2 characters';
       }
 
-      if (!district) {
+      if (!district.trim()) {
         newErrors.district = isUrdu ? 'ضلع کا انتخاب ضروری ہے' : 'District selection is required';
       }
     }
@@ -149,9 +185,13 @@ export default function AuthScreen() {
     setErrors(newErrors);
     const isValid = Object.keys(newErrors).length === 0;
 
-    if (!isValid) {
-      logger.warn('Form validation failed:', newErrors);
-    }
+    if (newErrors.fullName) nameRef.current?.focus();
+    else if (newErrors.phoneNumber) phoneRef.current?.focus();
+    else if (newErrors.district && !isOtherDistrict) {
+      Keyboard.dismiss();
+      scrollViewRef.current?.scrollTo({ y: formTop.current + districtTop.current - 12 });
+    } else if (newErrors.district) districtRef.current?.focus();
+    else if (newErrors.pin) pinRef.current?.focus();
 
     return { isValid, formattedPhone: phoneCheck.formatted };
   };
@@ -160,6 +200,7 @@ export default function AuthScreen() {
    * Handle progressive submission with TanStack Query and safe error feedback.
    */
   const handleSubmit = async () => {
+    if (busy) return;
     // Clear previous backend errors
     setBackendError(null);
 
@@ -170,6 +211,7 @@ export default function AuthScreen() {
     }
 
     // 2. Progressive State: Sending request
+    Keyboard.dismiss();
     setSubmitStatus('sending');
     logger.info(`Initiating auth [${mode}] for phone: ${formattedPhone}`);
 
@@ -224,10 +266,11 @@ export default function AuthScreen() {
       }
     } catch (err: any) {
       setSubmitStatus('idle');
+      scrollViewRef.current?.scrollTo({ y: formTop.current - 12 });
       const isUnreachable =
         err instanceof BackendUnreachableError ||
         err.name === 'BackendUnreachableError' ||
-        err.message?.includes('Unable to reach backend') ||
+        err.message?.includes('Can’t connect to the server') ||
         err.message?.includes('Network request failed') ||
         err.message?.includes('Failed to fetch');
 
@@ -245,7 +288,7 @@ export default function AuthScreen() {
           isUnreachable: true,
           message: isUrdu
             ? `سرور (${targetUrl}) سے رابطہ نہیں ہو سکا۔ براہ کرم چیک کریں کہ سرور آن ہے اور نیٹ ورک ٹھیک ہے۔`
-            : `Unable to reach backend at ${targetUrl}. Please ensure your backend is running and reachable on this Wi-Fi network.`,
+            : `Could not connect to ${targetUrl}. Check your connection and try again.`,
           targetUrl,
         });
       } else {
@@ -370,10 +413,10 @@ export default function AuthScreen() {
                 </View>
               </View>
               <Text style={styles.heroTitle}>NextGenYield</Text>
-              <Text style={styles.heroSubtitle}>
+              <Text style={[styles.heroSubtitle, isUrdu && { fontSize: 15, lineHeight: 24 }]}>
                 {isUrdu
-                  ? 'گندم کی فصل کے لیے AI مشاورتی نظام'
-                  : 'Wheat Crop Decision Support & Vision AI'}
+                  ? 'کھیت کے نقشے، گندم کا اسکین اور زرعی مشورے'
+                  : 'Field maps, wheat scans and crop advice'}
               </Text>
             </View>
 
@@ -389,53 +432,69 @@ export default function AuthScreen() {
           {/* ─── Language Toggle ─── */}
           <View style={styles.langRow}>
             <TouchableOpacity
-              onPress={() => setLanguage('en')}
+              accessibilityRole="button"
+              accessibilityState={{ selected: language === 'en' }}
+              disabled={busy}
+              onPress={() => {
+                if (language !== 'en') {
+                  setLanguage('en');
+                  setErrors({});
+                  setBackendError(null);
+                }
+              }}
               style={[styles.langBtn, language === 'en' && styles.langBtnActive]}
               activeOpacity={0.7}>
               <Text style={[styles.langBtnText, language === 'en' && styles.langBtnTextActive]}>English</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              onPress={() => setLanguage('ur')}
+              accessibilityRole="button"
+              accessibilityState={{ selected: language === 'ur' }}
+              disabled={busy}
+              onPress={() => {
+                if (language !== 'ur') {
+                  setLanguage('ur');
+                  setErrors({});
+                  setBackendError(null);
+                }
+              }}
               style={[styles.langBtn, language === 'ur' && styles.langBtnActive]}
               activeOpacity={0.7}>
-              <Text style={[styles.langBtnText, language === 'ur' && styles.langBtnTextActive]}>اردو</Text>
+              <Text style={[styles.langBtnText, rtlText, language === 'ur' && styles.langBtnTextActive]}>اردو</Text>
             </TouchableOpacity>
           </View>
 
           {/* ─── Mode Toggle: Sign Up / Login ─── */}
           <View style={styles.modeToggle}>
             <TouchableOpacity
-              onPress={() => {
-                setMode('login');
-                setErrors({});
-                setBackendError(null);
-              }}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: mode === 'login' }}
+              disabled={busy}
+              onPress={() => changeMode('login')}
               style={[styles.modeBtn, mode === 'login' && styles.modeBtnActive]}
               activeOpacity={0.7}>
-              <Text style={[styles.modeBtnText, mode === 'login' && styles.modeBtnTextActive]}>
+              <Text style={[styles.modeBtnText, rtlText, mode === 'login' && styles.modeBtnTextActive]}>
                 {isUrdu ? 'لاگ ان' : 'Sign In'}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
-              onPress={() => {
-                setMode('signup');
-                setErrors({});
-                setBackendError(null);
-              }}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: mode === 'signup' }}
+              disabled={busy}
+              onPress={() => changeMode('signup')}
               style={[styles.modeBtn, mode === 'signup' && styles.modeBtnActive]}
               activeOpacity={0.7}>
-              <Text style={[styles.modeBtnText, mode === 'signup' && styles.modeBtnTextActive]}>
+              <Text style={[styles.modeBtnText, rtlText, mode === 'signup' && styles.modeBtnTextActive]}>
                 {isUrdu ? 'نیا اکاؤنٹ' : 'Create Account'}
               </Text>
             </TouchableOpacity>
           </View>
 
           {/* ─── Form Card ─── */}
-          <View style={styles.formCard}>
+          <View style={styles.formCard} onLayout={e => { formTop.current = e.nativeEvent.layout.y; }}>
 
             {/* Backend Unreachable / API Error Banner */}
             {backendError && (
-              <View style={[
+              <View accessibilityRole="alert" style={[
                 styles.errorBanner,
                 backendError.isUnreachable ? styles.errorBannerUnreachable : styles.errorBannerGeneric
               ]}>
@@ -447,15 +506,15 @@ export default function AuthScreen() {
                 />
                 <View style={{ flex: 1 }}>
                   <Text style={[
-                    styles.errorBannerTitle,
+                    styles.errorBannerTitle, rtlText,
                     { color: backendError.isUnreachable ? '#991B1B' : '#92400E' }
                   ]}>
                     {backendError.isUnreachable
-                      ? (isUrdu ? 'سرور سے رابطہ نہیں ہو سکا' : 'Unable to reach backend')
+                      ? (isUrdu ? 'سرور سے رابطہ نہیں ہو سکا' : 'Can’t connect to the server')
                       : (isUrdu ? 'توثیقی غلطی' : 'Authentication Notice')}
                   </Text>
                   <Text style={[
-                    styles.errorBannerMessage,
+                    styles.errorBannerMessage, rtlText,
                     { color: backendError.isUnreachable ? '#B91C1C' : '#B45309' }
                   ]}>
                     {backendError.message}
@@ -467,7 +526,7 @@ export default function AuthScreen() {
                     </Text>
                   )}
 
-                  <View style={styles.errorBannerActions}>
+                  <View style={[styles.errorBannerActions, rtlRow]}>
                     <TouchableOpacity
                       onPress={handleSubmit}
                       style={styles.retryBtn}
@@ -496,12 +555,12 @@ export default function AuthScreen() {
             {/* Full Name (Sign Up only) */}
             {mode === 'signup' && (
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>
+                <Text style={[styles.inputLabel, rtlText]}>
                   {isUrdu ? 'پورا نام' : 'Full Name'}
                 </Text>
                 <View style={[
                   styles.inputWrapper,
-                  errors.fullName ? styles.inputWrapperError : null
+                  inputState('fullName')
                 ]}>
                   <Ionicons
                     name="person-outline"
@@ -510,21 +569,26 @@ export default function AuthScreen() {
                     style={styles.inputIcon}
                   />
                   <TextInput
-                    value={fullName}
+                    ref={nameRef}
+                    accessibilityLabel={isUrdu ? 'پورا نام' : 'Full name'}
+                    autoComplete="name"
+                    returnKeyType="next"
+                    onSubmitEditing={() => phoneRef.current?.focus()}
+                    {...focusProps('fullName')} value={fullName}
                     onChangeText={(text) => {
                       setFullName(text);
                       clearError('fullName');
                     }}
                     placeholder={isUrdu ? 'اپنا نام درج کریں' : 'Enter your full name'}
-                    placeholderTextColor="#94A3B8"
-                    style={styles.textInput}
-                    editable={submitStatus !== 'sending'}
+                    placeholderTextColor={Colors.light.icon}
+                    style={[styles.textInput, rtlText]}
+                    editable={!busy}
                   />
                 </View>
                 {errors.fullName && (
-                  <View style={styles.errorRow}>
+                  <View style={[styles.errorRow, rtlRow]}>
                     <Ionicons name="warning-outline" size={14} color="#DC2626" />
-                    <Text style={styles.errorText}>{errors.fullName}</Text>
+                    <Text accessibilityRole="alert" style={[styles.errorText, rtlText]}>{errors.fullName}</Text>
                   </View>
                 )}
               </View>
@@ -532,49 +596,56 @@ export default function AuthScreen() {
 
             {/* Phone Number */}
             <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>
+              <Text style={[styles.inputLabel, rtlText]}>
                 {isUrdu ? 'موبائل نمبر' : 'Mobile Number'}
               </Text>
               <View style={[
                 styles.inputWrapper,
-                errors.phoneNumber ? styles.inputWrapperError : null
+                inputState('phoneNumber')
               ]}>
-                <View style={styles.phonePrefix}>
-                  <Text style={styles.phonePrefixText}>+92</Text>
-                </View>
+                <Ionicons name="call-outline" size={18} color={Colors.light.icon} style={styles.inputIcon} />
                 <TextInput
-                  value={phoneNumber}
+                  ref={phoneRef}
+                  accessibilityLabel={isUrdu ? 'موبائل نمبر' : 'Mobile number'}
+                  autoComplete="tel"
+                  returnKeyType={mode === 'login' ? 'next' : 'done'}
+                  onSubmitEditing={() => {
+                    if (mode === 'login') pinRef.current?.focus();
+                  }}
+                  {...focusProps('phoneNumber')} value={phoneNumber}
                   onChangeText={(text) => {
                     setPhoneNumber(text);
                     clearError('phoneNumber');
                   }}
-                  placeholder={isUrdu ? '3XX XXXXXXX' : '3XX XXXXXXX'}
-                  placeholderTextColor="#94A3B8"
+                  placeholder="0300 1234567"
+                  placeholderTextColor={Colors.light.icon}
                   keyboardType="phone-pad"
-                  style={[styles.textInput, { paddingLeft: 4 }]}
-                  editable={submitStatus !== 'sending'}
+                  style={styles.textInput}
+                  editable={!busy}
                 />
               </View>
               {errors.phoneNumber && (
-                <View style={styles.errorRow}>
+                <View style={[styles.errorRow, rtlRow]}>
                   <Ionicons name="warning-outline" size={14} color="#DC2626" />
-                  <Text style={styles.errorText}>{errors.phoneNumber}</Text>
+                  <Text accessibilityRole="alert" style={[styles.errorText, rtlText]}>{errors.phoneNumber}</Text>
                 </View>
               )}
             </View>
 
             {/* District Chips with Icons + Manual "Other" Fallback (Sign Up only) */}
             {mode === 'signup' && (
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>
+              <View style={styles.inputGroup} onLayout={e => { districtTop.current = e.nativeEvent.layout.y; }}>
+                <Text style={[styles.inputLabel, rtlText]}>
                   {isUrdu ? 'ضلع / علاقہ' : 'District / Region'}
                 </Text>
-                <View style={styles.districtChips}>
-                  {['Faisalabad', 'Lahore', 'Multan', 'Sahiwal', 'Sargodha', 'Sheikhupura'].map((d) => {
+                <View style={[styles.districtChips, rtlRow]}>
+                  {(Object.keys(districts) as (keyof typeof districts)[]).map((d) => {
                     const isSelected = !isOtherDistrict && district === d;
                     return (
                       <TouchableOpacity
                         key={d}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: isSelected }}
                         onPress={() => {
                           setIsOtherDistrict(false);
                           setDistrict(d);
@@ -585,7 +656,7 @@ export default function AuthScreen() {
                           isSelected && styles.districtChipActive,
                         ]}
                         activeOpacity={0.75}
-                        disabled={submitStatus === 'sending'}>
+                        disabled={busy}>
                         <Ionicons
                           name={isSelected ? 'location' : 'location-outline'}
                           size={13}
@@ -593,16 +664,22 @@ export default function AuthScreen() {
                           style={{ marginRight: 4 }}
                         />
                         <Text style={[
-                          styles.districtChipText,
+                          styles.districtChipText, rtlText,
                           isSelected && styles.districtChipTextActive,
                         ]}>
-                          {d}
+                          {isUrdu ? districts[d] : d}
                         </Text>
                       </TouchableOpacity>
                     );
                   })}
                   <TouchableOpacity
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: isOtherDistrict }}
                     onPress={() => {
+                      if (isOtherDistrict) {
+                        districtRef.current?.focus();
+                        return;
+                      }
                       setIsOtherDistrict(true);
                       setDistrict('');
                       clearError('district');
@@ -612,7 +689,7 @@ export default function AuthScreen() {
                       isOtherDistrict && styles.districtChipActive,
                     ]}
                     activeOpacity={0.75}
-                    disabled={submitStatus === 'sending'}>
+                    disabled={busy}>
                     <Ionicons
                       name="create-outline"
                       size={13}
@@ -620,7 +697,7 @@ export default function AuthScreen() {
                       style={{ marginRight: 4 }}
                     />
                     <Text style={[
-                      styles.districtChipText,
+                      styles.districtChipText, rtlText,
                       isOtherDistrict && styles.districtChipTextActive,
                     ]}>
                       {isUrdu ? 'دیگر ضلع' : 'Other'}
@@ -628,38 +705,43 @@ export default function AuthScreen() {
                   </TouchableOpacity>
                 </View>
                 {isOtherDistrict && (
-                  <View style={[styles.inputWrapper, { marginTop: 8 }, errors.district ? styles.inputWrapperError : null]}>
+                  <View style={[styles.inputWrapper, { marginTop: 8 }, inputState('district')]}>
                     <Ionicons name="map-outline" size={18} color={Colors.light.textMuted} style={styles.inputIcon} />
                     <TextInput
-                      value={district}
+                      ref={districtRef}
+                      autoFocus
+                      accessibilityLabel={isUrdu ? 'ضلع' : 'District'}
+                      returnKeyType="next"
+                      onSubmitEditing={() => pinRef.current?.focus()}
+                      {...focusProps('district')} value={district}
                       onChangeText={(text) => {
                         setDistrict(text);
                         clearError('district');
                       }}
-                      placeholder={isUrdu ? 'اپنے ضلع کا نام لکھیں' : 'Type your district name (e.g. Okara, Gujranwala)'}
-                      placeholderTextColor="#94A3B8"
-                      style={styles.textInput}
-                      editable={submitStatus !== 'sending'}
+                      placeholder={isUrdu ? 'اپنے ضلع کا نام لکھیں' : 'Enter your district'}
+                      placeholderTextColor={Colors.light.icon}
+                      style={[styles.textInput, rtlText]}
+                      editable={!busy}
                     />
                   </View>
                 )}
                 {errors.district && (
-                  <View style={styles.errorRow}>
+                  <View style={[styles.errorRow, rtlRow]}>
                     <Ionicons name="warning-outline" size={14} color="#DC2626" />
-                    <Text style={styles.errorText}>{errors.district}</Text>
+                    <Text accessibilityRole="alert" style={[styles.errorText, rtlText]}>{errors.district}</Text>
                   </View>
                 )}
               </View>
             )}
 
-            {/* PIN / Password */}
+            {/* PIN */}
             <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>
-                {isUrdu ? 'پن کوڈ' : 'PIN / Password'}
+              <Text style={[styles.inputLabel, rtlText]}>
+                {isUrdu ? 'پن کوڈ' : 'PIN'}
               </Text>
               <View style={[
                 styles.inputWrapper,
-                errors.pin ? styles.inputWrapperError : null
+                inputState('pin')
               ]}>
                 <Ionicons
                   name="lock-closed-outline"
@@ -668,37 +750,32 @@ export default function AuthScreen() {
                   style={styles.inputIcon}
                 />
                 <TextInput
-                  value={showPin ? pin : '•'.repeat(pin.length)}
-                  onFocus={() => {
-                    setTimeout(() => {
-                      scrollViewRef.current?.scrollToEnd({ animated: true });
-                    }, 120);
-                  }}
+                  ref={pinRef}
+                  accessibilityLabel={isUrdu ? 'پن کوڈ' : 'PIN'}
+                  secureTextEntry={!showPin}
+                  {...focusProps('pin')} value={pin}
+                  returnKeyType="done"
+                  onSubmitEditing={handleSubmit}
                   onChangeText={(text) => {
-                    if (showPin) {
-                      setPin(text.replace(/\D/g, '').slice(0, 6));
-                    } else if (text.length < pin.length) {
-                      setPin(pin.slice(0, text.length));
-                    } else {
-                      const addedDigits = text.replace(/•/g, '').replace(/\D/g, '');
-                      if (addedDigits.length > 0) {
-                        setPin((pin + addedDigits).slice(0, 6));
-                      }
-                    }
+                    setPin(text.replace(/\D/g, '').slice(0, 6));
                     clearError('pin');
                   }}
                   placeholder={isUrdu ? '4 سے 6 ہندسوں کا پن' : 'Enter 4–6 digit PIN'}
-                  placeholderTextColor="#94A3B8"
-                  keyboardType="phone-pad"
+                  placeholderTextColor={Colors.light.icon}
+                  keyboardType="number-pad"
                   autoComplete="off"
                   maxLength={6}
-                  style={styles.textInput}
-                  editable={submitStatus !== 'sending'}
+                  style={[styles.textInput, rtlText]}
+                  editable={!busy}
                 />
                 <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={showPin
+                    ? (isUrdu ? 'پن چھپائیں' : 'Hide PIN')
+                    : (isUrdu ? 'پن دکھائیں' : 'Show PIN')}
                   onPress={() => setShowPin(!showPin)}
                   style={styles.eyeBtn}
-                  disabled={submitStatus === 'sending'}>
+                  disabled={busy}>
                   <Ionicons
                     name={showPin ? 'eye-off-outline' : 'eye-outline'}
                     size={20}
@@ -707,9 +784,9 @@ export default function AuthScreen() {
                 </TouchableOpacity>
               </View>
               {errors.pin && (
-                <View style={styles.errorRow}>
+                <View style={[styles.errorRow, rtlRow]}>
                   <Ionicons name="warning-outline" size={14} color="#DC2626" />
-                  <Text style={styles.errorText}>{errors.pin}</Text>
+                  <Text accessibilityRole="alert" style={[styles.errorText, rtlText]}>{errors.pin}</Text>
                 </View>
               )}
             </View>
@@ -717,7 +794,9 @@ export default function AuthScreen() {
             {/* Progressive Submit Button */}
             <TouchableOpacity
               onPress={handleSubmit}
-              disabled={submitStatus === 'sending' || submitStatus === 'success'}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityState={{ busy, disabled: busy }}
               style={[
                 styles.submitBtn,
                 submitStatus === 'sending' && styles.submitBtnSending,
@@ -730,19 +809,16 @@ export default function AuthScreen() {
           </View>
 
           {/* Bottom Switch */}
-          <View style={styles.switchRow}>
+          <View style={[styles.switchRow, rtlRow]}>
             <Text style={styles.switchText}>
               {mode === 'login'
                 ? (isUrdu ? 'نئے ہیں؟' : "Don't have an account?")
                 : (isUrdu ? 'پہلے سے اکاؤنٹ ہے؟' : 'Already have an account?')}
             </Text>
             <TouchableOpacity
-              onPress={() => {
-                if (submitStatus === 'sending') return;
-                setMode(mode === 'login' ? 'signup' : 'login');
-                setErrors({});
-                setBackendError(null);
-              }}>
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => changeMode(mode === 'login' ? 'signup' : 'login')}>
               <Text style={styles.switchLink}>
                 {mode === 'login'
                   ? (isUrdu ? 'اکاؤنٹ بنائیں' : 'Create Account')
@@ -763,6 +839,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAFC',
   },
   scrollContent: {
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
     flexGrow: 1,
     paddingBottom: 64,
   },
@@ -909,7 +988,7 @@ const styles = StyleSheet.create({
   modeBtnText: {
     fontFamily: FontFamily.semiBold,
     fontSize: 14,
-    color: Colors.light.textMuted,
+    color: Colors.light.textSecondary,
   },
   modeBtnTextActive: {
     fontFamily: FontFamily.bold,
@@ -944,6 +1023,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     minHeight: 48,
   },
+  inputWrapperFocused: {
+    borderColor: Colors.light.primary,
+    backgroundColor: Colors.light.primarySubtle,
+  },
+  focusedError: { borderWidth: 2 },
   inputWrapperError: {
     borderColor: '#EF4444',
     backgroundColor: '#FEF2F2',
@@ -956,6 +1040,7 @@ const styles = StyleSheet.create({
     marginLeft: 2,
   },
   errorText: {
+    flexShrink: 1,
     fontFamily: FontFamily.medium,
     fontSize: 12,
     color: '#DC2626',
@@ -964,24 +1049,16 @@ const styles = StyleSheet.create({
     marginRight: Spacing.sm,
   },
   textInput: {
+    ...Platform.select({ web: { outlineStyle: 'solid' as const, outlineWidth: 0 } }),
+    minWidth: 0,
     flex: 1,
     fontFamily: FontFamily.medium,
     fontSize: 14,
     color: Colors.light.text,
     paddingVertical: 12,
   },
-  phonePrefix: {
-    backgroundColor: '#E2E8F0',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
-    marginRight: Spacing.sm,
-  },
-  phonePrefixText: {
-    fontFamily: FontFamily.bold,
-    fontSize: 13,
-    color: Colors.light.textSecondary,
-  },
+  rtlText: { textAlign: 'right', writingDirection: 'rtl', lineHeight: 24, fontSize: 15 },
+  rtlRow: { flexDirection: 'row-reverse' },
   eyeBtn: {
     minWidth: 44,
     minHeight: 44,
@@ -1039,6 +1116,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   errorBannerMessage: {
+    ...Platform.select({ web: { overflowWrap: 'anywhere' as const } }),
     fontFamily: FontFamily.medium,
     fontSize: 12,
     marginTop: 3,
@@ -1052,12 +1130,14 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
   },
   errorBannerActions: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     gap: Spacing.sm,
     marginTop: 10,
     alignItems: 'center',
   },
   retryBtn: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#DC2626',
@@ -1071,6 +1151,8 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   offlineBtn: {
+    minHeight: 44,
+    justifyContent: 'center',
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#DC2626',
@@ -1109,6 +1191,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   submitBtnText: {
+    flexShrink: 1,
+    textAlign: 'center',
     fontFamily: FontFamily.bold,
     fontSize: 15,
     color: '#FFFFFF',
@@ -1116,6 +1200,7 @@ const styles = StyleSheet.create({
 
   // ─── Bottom Switch ────────────────────────
   switchRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',

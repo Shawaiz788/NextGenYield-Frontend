@@ -53,6 +53,7 @@ export default function TabLayout() {
         tabBarInactiveTintColor: '#64748B',
         headerShown: false,
         tabBarButton: HapticTab,
+        tabBarHideOnKeyboard: true,
         tabBarStyle: {
           backgroundColor: '#FFFFFF',
           borderTopColor: 'rgba(15, 23, 42, 0.06)',
@@ -67,7 +68,7 @@ export default function TabLayout() {
           shadowRadius: 16,
         },
         tabBarItemStyle: {
-          paddingVertical: 2,
+          paddingVertical: 0,
           justifyContent: 'center',
           alignItems: 'center',
         },
@@ -79,8 +80,9 @@ export default function TabLayout() {
         },
         tabBarLabelStyle: {
           fontFamily: FontFamily.semiBold,
-          fontSize: 11,
-          marginTop: 2,
+          fontSize: isUrdu ? 13 : 11,
+          lineHeight: isUrdu ? 19 : 16,
+          marginTop: 1,
         },
       }}>
       <Tabs.Screen
